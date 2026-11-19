@@ -16,6 +16,7 @@ from datetime import date
 import numpy as np
 
 from .config import WEB_DATA
+from .f15 import MODERN_FROM, TOP_MAX, standings
 
 SEASON_DRIVERS = (15, 32)   # пилотов в пуле сезона — с запасом на подмены и малые сезоны
 PERIOD_DRIVERS = 50         # в общей сводке — не меньше
@@ -127,6 +128,30 @@ def rounds_problems(rounds: dict, scopes: dict) -> list[str]:
     return out
 
 
+def f15_problems(data: dict, scopes: dict) -> list[str]:
+    """F1.5: есть у каждого сезона, в топе — команды этого сезона (не больше TOP_MAX), а с 2025 года,
+    когда официальные очки считаются так же, пересчёт без исключений даёт ровно официальные очки."""
+    out = []
+    seasons = data.get("seasons") or {}
+    missing = sorted(k for k in scopes if k != "all" and k not in seasons)
+    if missing:
+        out.append(f"F1.5: нет сезонов {', '.join(missing)}")
+    for key, season in seasons.items():
+        top = season.get("top") or []
+        if not top or len(top) > TOP_MAX or not set(top) <= set(season.get("teams") or []):
+            out.append(f"F1.5 {key}: странный топ {top}")
+        if not season.get("events"):
+            out.append(f"F1.5 {key}: нет гонок")
+            continue
+        if int(key) >= MODERN_FROM:
+            drv, _ = standings(season)
+            real = {d: v[1] for d, v in (season.get("real") or {}).items() if v and v[1] is not None}
+            bad = [d for d, p in zip(drv["driver_id"], drv["points"]) if d in real and abs(p - real[d]) > 1e-6]
+            if bad:
+                out.append(f"F1.5 {key}: без исключений очки расходятся с официальными у {', '.join(bad[:5])}")
+    return out
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -138,6 +163,8 @@ def main() -> None:
         found += alltime_problems(_load("alltime.json"))
     if (WEB_DATA / "by_round.json").exists():
         found += rounds_problems(_load("by_round.json"), scopes)
+    if (WEB_DATA / "f15.json").exists():
+        found += f15_problems(_load("f15.json"), scopes)
     if found:
         print("Проверки перед публикацией НЕ пройдены:")
         for p in found:

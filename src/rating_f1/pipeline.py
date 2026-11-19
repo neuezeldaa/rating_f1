@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import alltime, by_round
+from . import alltime, by_round, f15
 from .clean.collisions import collision_status
 from .clean.enrich import enrich_results, fill_missing_grid
 from .clean.overrides import load_overrides
@@ -326,11 +326,20 @@ def main(argv=None) -> None:
     save_tables({"alltime_ratings": ever["alltime"].rename_axis("driver_id").reset_index(),
                  "alltime_seasons": ever["seasons"]})
 
+    # F1.5 — справочная таблица без топ-команд (в рейтинг не входит): официальная классификация,
+    # очки по нынешней системе, граница топа — самая большая просадка в Кубке конструкторов.
+    f15_data = f15.payload(tables["results"], tables["constructors"], tables["standings"])
+    last_f15 = f15_data["seasons"][str(seasons[-1])]
+    rule = last_f15["rule"]
+    log.info("F1.5 %s: топ — %s%s", seasons[-1], ", ".join(last_f15["top"]),
+             f" (просадка {rule['drop']} очков: {rule['after']} → {rule['next']})" if rule["kind"] == "drop" else
+             " (как в прошлом сезоне: гонок пока мало)")
+
     cards = dict(zip(tables["careers"]["f1db_id"], tables["careers"]["driver_id"])) \
         if "f1db_id" in tables["careers"] else {}   # пилот F1DB → его полная карточка 1996+
     export_web(tables, scopes, teammate, raw, context, models_hyper, check, expert_meta, counts, expectations, graph,
                draws, bios, incident_lists(records), validation, conditions, {"wet": wet, "tracks": tracks},
-               alltime.payload(ever, archive, ever_check, cards), by_round.encode(rounds_out))
+               alltime.payload(ever, archive, ever_check, cards), by_round.encode(rounds_out), f15=f15_data)
 
     _log_scope(scopes[PERIOD], names, f"Общий рейтинг {seasons[0]}–{seasons[-1]}", 15)
     _log_scope(scopes[str(seasons[-1])], names, f"Сезон {seasons[-1]}", 8)

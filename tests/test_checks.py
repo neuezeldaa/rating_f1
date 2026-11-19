@@ -33,6 +33,20 @@ def test_broken_data_is_caught():
         assert text in found
 
 
+def test_f15_must_match_official_points_since_2025():
+    from rating_f1.checks import f15_problems
+
+    season = {"drivers": ["a", "b"], "teams": ["t", "u"], "top": ["t"], "events": [[1, 0, 2, [0, 0, 1, 1]]],
+              "real": {"a": [1, 25.0], "b": [2, 18.0]}}
+    scopes = {"all": [], "2025": []}
+    assert f15_problems({"seasons": {"2025": season}}, scopes) == []
+    season["real"]["a"] = [1, 26.0]                          # официальные очки не сходятся с пересчётом
+    season["top"] = ["x"]                                    # в топе команда не из сезона
+    found = " | ".join(f15_problems({"seasons": {"2025": season}}, {**scopes, "2026": []}))
+    for text in ("расходятся с официальными у a", "странный топ", "нет сезонов 2026"):
+        assert text in found
+
+
 def test_rounds_must_end_at_the_final_rating():
     import base64
 

@@ -99,9 +99,10 @@ def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, 
                models: dict, backtest, expert: dict, counts: dict, expectations: dict, graph: dict,
                draws: dict | None = None, bios: dict | None = None, incidents: dict | None = None,
                validation: dict | None = None, conditions: tuple | None = None, races_extra: dict | None = None,
-               alltime: dict | None = None, rounds: dict | None = None) -> dict:
+               alltime: dict | None = None, rounds: dict | None = None, f15: dict | None = None) -> dict:
     """draws — пересчёты для вилок балла и места (intervals.bootstrap); None — без вилок.
     rounds — z групп после каждого этапа сезона (by_round.encode); alltime — рейтинг всех времён.
+    f15 — чемпионат без топ-команд (f15.payload): классификация гонок и граница топа по сезонам.
     bios — краткие биографии из Википедии; incidents — происшествия по сезонам (stats.incident_lists);
     validation — проверки рейтинга (validate.report); conditions — дождь и типы трасс
     (features/conditions.driver_conditions); races_extra — разметка гонок: wet, tracks.
@@ -253,10 +254,11 @@ def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, 
                       "alltime": alltime or {}})
     payload["draws"] = encode(draws) if draws else {}
     payload["by_round"] = rounds or {}
+    payload["f15"] = f15 or {}
     WEB_DATA.mkdir(parents=True, exist_ok=True)
     for old in ("seasons.json",):
         (WEB_DATA / old).unlink(missing_ok=True)
-    for name in ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_round"):
+    for name in ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_round", "f15"):
         (WEB_DATA / f"{name}.json").write_text(
             json.dumps(payload[name], ensure_ascii=False, indent=1), encoding="utf-8")
     (WEB_DATA / "data.js").write_text(

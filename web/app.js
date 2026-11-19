@@ -1068,6 +1068,7 @@
     renderTable();  // в свёрнутой таблице выбранный пилот может быть ниже топа — дорисуем его строку
     renderDriver();
     renderMobileBar();
+    renderF15();    // подсветить пилота и в таблице F1.5
     writeHash();
     syncGraph(id);
     // одна колонка (планшет): карточка под таблицей — прокрутим к ней; на телефоне она открывается листом
@@ -2633,6 +2634,200 @@
   }
 
   // ---------- методика ----------
+  // ---------- F1.5: чемпионат без топ-команд (f15.py) ----------
+  // Очки каждой гонки — заново среди оставшихся машин, по нынешней системе для всех лет. По умолчанию
+  // исключены команды выше самой большой просадки в Кубке конструкторов; любую можно исключить или вернуть.
+  // Логика та же, что в f15.standings (Python): с 2025 года checks.py сверяет её с официальными очками.
+  const F15 = DATA.f15 || {};
+  const f15Choice = new Map();  // сезон → исключённые команды, если читатель менял выбор
+
+  function f15Standings(season, excluded) {
+    const drivers = new Map();
+    const teams = new Map();
+    const entry = (map, id) => {
+      if (!map.has(id)) map.set(id, { id, pts: 0, places: new Array(30).fill(0), starts: new Map() });
+      return map.get(id);
+    };
+    for (const [, sprint, classified, flat] of season.events) {
+      let place = 0;
+      for (let i = 0; i < flat.length; i += 2) {
+        const team = season.teams[flat[i + 1]];
+        if (excluded.has(team)) continue;
+        const d = entry(drivers, season.drivers[flat[i]]);
+        const t = entry(teams, team);
+        if (!sprint) {
+          d.starts.set(team, (d.starts.get(team) || 0) + 1);
+          t.starts.set(team, 1);
+        }
+        if (i / 2 >= classified) continue;  // сошёл: стартовал, но без места
+        const table = sprint ? F15.sprint_points : F15.race_points;
+        const points = place < table.length ? table[place] : 0;
+        d.pts += points;
+        t.pts += points;
+        if (!sprint && place < 30) {
+          d.places[place] += 1;
+          t.places[place] += 1;
+        }
+        place += 1;
+      }
+    }
+    // при равенстве очков — больше побед, потом вторых мест и так далее (только гонки)
+    const countback = (a, b) => {
+      for (let i = 0; i < a.places.length; i++) if (a.places[i] !== b.places[i]) return b.places[i] - a.places[i];
+      return 0;
+    };
+    const order = (a, b) => b.pts - a.pts || countback(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const mainTeam = (d) => [...d.starts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1))[0][0];
+    return {
+      rows: [...drivers.values()].filter((d) => d.starts.size).sort(order).map((d) => ({ ...d, team: mainTeam(d) })),
+      cons: [...teams.values()].filter((t) => t.starts.size).sort(order),
+    };
+  }
+
+  function f15Who(colorTeam, label, sub) {
+    const box = el("div", "f15-who");
+    const stripe = el("span", "stripe");
+    const color = teamColor(colorTeam);
+    if (color) stripe.style.background = color;
+    const text = el("div", "f15-who-text");
+    text.append(label);
+    if (sub) text.append(el("span", "sub", sub));
+    box.append(stripe, text);
+    return box;
+  }
+
+  function f15Head(cols) {
+    const head = el("thead");
+    const row = el("tr");
+    for (const [text, cls, title] of cols) {
+      const th = el("th", cls, text);
+      if (title) th.title = title;
+      row.append(th);
+    }
+    head.append(row);
+    return head;
+  }
+
+  function renderF15() {
+    const season = F15.seasons ? F15.seasons[state.scope] : null;
+    $("#f15").hidden = !season;
+    $("#f15-link").hidden = !season;
+    if (!season) return;
+    const key = state.scope;
+    const rule = new Set(season.top);
+    const excluded = f15Choice.get(key) || rule;
+    const byRule = excluded.size === rule.size && [...rule].every((t) => excluded.has(t));
+    const teamName = (t) => (F15.names && F15.names[t]) || t;
+    const pointsOf = Object.fromEntries(season.teams.map((t, i) => [t, season.team_points[i]]));
+    const done = meta.season_races[key] || {};
+
+    $("#f15-hint").textContent = L(
+      "Очки каждой гонки — заново среди оставшихся машин, по нынешней системе для всех лет (гонка 25-18-15-…-1, " +
+      "спринт 8-7-…-1). Это пересчёт официальных результатов, в рейтинг он не входит. Нажмите на команду, " +
+      "чтобы исключить её или вернуть." +
+      (done.completed < done.scheduled ? ` Сезон идёт: ${done.completed} из ${done.scheduled} гонок.` : ""),
+      "Every race is re-scored among the remaining cars, with today's points for all years (race 25-18-15-…-1, " +
+      "sprint 8-7-…-1). It is a recount of official results and is not part of the rating. Press a team to exclude " +
+      "it or bring it back." +
+      (done.completed < done.scheduled ? ` Season in progress: ${done.completed} of ${done.scheduled} races.` : ""));
+
+    const r = season.rule || {};
+    let text;
+    if (r.kind === "previous") {
+      text = L(`В сезоне пока ${season.races} ${plural(season.races, "гонка", "гонки", "гонок")} — по очкам граница ` +
+        "ещё случайна, поэтому топ взят из прошлого сезона.",
+        `Only ${season.races} ${season.races === 1 ? "race" : "races"} so far — a points gap would be random, so the ` +
+        "top teams are taken from last season.");
+    } else {
+      text = L(`По правилу в топе — команды выше самой большой просадки очков в Кубке конструкторов (ищем её после ` +
+        `2-й…5-й команды, очки по той же системе): ${teamName(r.after)} ${pointsOf[r.after]} → ${teamName(r.next)} ` +
+        `${pointsOf[r.next]}, разница ${r.drop}. Напарник топ-пилота остаётся в топе вместе с командой.`,
+        "By the rule, the top teams are those above the biggest points drop in the constructors' table (looked for " +
+        `after the 2nd…5th team, same points): ${teamName(r.after)} ${pointsOf[r.after]} → ${teamName(r.next)} ` +
+        `${pointsOf[r.next]}, a gap of ${r.drop}. A top driver's teammate stays in the top with the team.`);
+      if (r.close) {
+        text += L(` Граница спорная: почти такая же просадка после ${teamName(r.close.after)} (${r.close.drop}).`,
+          ` The boundary is debatable: almost the same drop after ${teamName(r.close.after)} (${r.close.drop}).`);
+      }
+    }
+    if (!byRule) text += L(" Сейчас команды выбраны вручную.", " Teams are now picked by hand.");
+    $("#f15-rule").textContent = text;
+    $("#f15-reset").hidden = byRule;
+
+    // Команды в порядке Кубка (очки по той же системе); пунктир — граница по правилу.
+    const box = $("#f15-teams");
+    box.replaceChildren();
+    season.teams.forEach((team, i) => {
+      const off = excluded.has(team);
+      const chip = el("button", "chip f15-chip");
+      chip.type = "button";
+      chip.setAttribute("aria-pressed", String(off));
+      chip.title = off ? L("Исключена из F1.5 — нажмите, чтобы вернуть", "Excluded from F1.5 — press to bring back")
+        : L("В F1.5 — нажмите, чтобы исключить", "In F1.5 — press to exclude");
+      const stripe = el("span", "stripe");
+      const color = teamColor(team);
+      if (color) stripe.style.background = color;
+      chip.append(stripe, el("span", "f15-team", teamName(team)), el("span", "mono f15-pts", String(season.team_points[i])));
+      chip.addEventListener("click", () => {
+        const next = new Set(excluded);
+        if (next.has(team)) next.delete(team);
+        else next.add(team);
+        f15Choice.set(key, next);
+        renderF15();
+      });
+      box.append(chip);
+      if (r.kind === "drop" && team === r.after) {
+        const cut = el("span", "f15-cut mono", `${MINUS}${r.drop}`);
+        cut.title = L("Граница по правилу — самая большая просадка очков", "Rule boundary — the biggest points drop");
+        box.append(cut);
+      }
+    });
+
+    const { rows, cons } = f15Standings(season, excluded);
+    const real = season.real || {};
+    const rated = new Set((scopes[key] || []).map((e) => e.id));
+    const drv = $("#f15-drivers");
+    drv.replaceChildren(f15Head([
+      ["#", "num"], [L("Пилот", "Driver")], [L("Очки", "Points"), "num"], [L("Победы", "Wins"), "num"],
+      [L("Подиумы", "Podiums"), "num"],
+      [L("В чемпионате", "In the WDC"), "num", L("Место в настоящем личном зачёте", "Place in the real drivers' championship")],
+    ]));
+    const body = el("tbody");
+    rows.forEach((d, i) => {
+      const tr = el("tr");
+      let label;
+      if (rated.has(d.id)) {
+        label = el("button", "dname", name(d.id));
+        label.type = "button";
+        label.title = L("Открыть карточку пилота", "Open the driver card");
+        label.addEventListener("click", () => selectDriver(d.id));
+      } else {
+        label = el("span", "dname", name(d.id));
+      }
+      const who = el("td");
+      who.append(f15Who(d.team, label, teamName(d.team)));
+      const pos = real[d.id] ? real[d.id][0] : null;
+      tr.append(el("td", "num", String(i + 1)), who, el("td", "num", String(d.pts)), el("td", "num", String(d.places[0])),
+        el("td", "num", String(d.places[0] + d.places[1] + d.places[2])), el("td", "num", pos ? String(pos) : "—"));
+      if (d.id === state.driver) tr.className = "selected";
+      body.append(tr);
+    });
+    drv.append(body);
+
+    const con = $("#f15-cons");
+    con.replaceChildren(f15Head([["#", "num"], [L("Команда", "Team")], [L("Очки", "Points"), "num"],
+      [L("Победы", "Wins"), "num"]]));
+    const cbody = el("tbody");
+    cons.forEach((t, i) => {
+      const tr = el("tr");
+      const who = el("td");
+      who.append(f15Who(t.id, el("span", "f15-team", teamName(t.id))));
+      tr.append(el("td", "num", String(i + 1)), who, el("td", "num", String(t.pts)), el("td", "num", String(t.places[0])));
+      cbody.append(tr);
+    });
+    con.append(cbody);
+  }
+
   function renderMethod() {
     const body = $("#method-body");
     const wPeriod = weightShares(meta.weights.period, PERIOD).share;
@@ -2844,6 +3039,18 @@
         (${q.season_pairs} ${plural(q.season_pairs, "пара", "пары", "пар")}), а победителя сезонной гоночной дуэли —
         в ${Math.round(100 * r.season_accuracy)}% (${r.season_pairs} ${plural(r.season_pairs, "пара", "пары", "пар")}):
         гоночные дуэли новых пар модель предсказывает не лучше монетки.</p>` : ""}
+      <p><strong>F1.5 — чемпионат без топ-команд.</strong> Отдельная таблица под рейтингом сезона, в балл не входит:
+        очки каждой гонки начисляются заново среди оставшихся машин — по нынешней системе для всех лет (25-18-15-12-10-8-6-4-2-1,
+        в спринте 8-7-6-5-4-3-2-1), без половинных и двойных очков и очка за быстрый круг. С 2025 года это и есть
+        официальная система, поэтому без исключённых команд таблица обязана совпасть с официальной — это проверяется
+        перед каждой публикацией. Топ по умолчанию — команды выше самой большой просадки очков в Кубке конструкторов
+        (по той же системе), если искать её после 2-й…5-й команды: граница проходит там, где её видно в таблице Кубка,
+        а напарник топ-пилота остаётся в топе вместе с командой. Самый большой разрыв вообще не годится: он часто отделяет
+        одного лидера от погони (Mercedes-2020, McLaren-2025), и тогда в F1.5 попали бы Red Bull и Ferrari. Сверка
+        за 1996–2026: с независимым правилом «подиум хотя бы в каждой четвёртой гонке» граница совпадает в 25 сезонах
+        из 31 и расходится там, где она и правда спорная (Jordan-1999, McLaren-2006, Williams-2014). Если вторая
+        просадка не меньше 65% первой, граница помечена как спорная. В первых трёх гонках сезона топ берётся из прошлого
+        сезона. Любую команду можно исключить или вернуть.</p>
       <p><strong>Основа методики.</strong>
         <a href="https://www.degruyterbrill.com/document/doi/10.1515/jqas-2015-0050/html" target="_blank" rel="noopener">Bell и др. (2016)</a> —
         многоуровневая модель «пилот / команда / команда-сезон»;
@@ -3032,6 +3239,18 @@
         before, the model picked the faster qualifier over the season in ${Math.round(100 * q.season_sign_accuracy)}% of
         cases (${q.season_pairs} pairs), and the winner of the season's race duel in ${Math.round(100 * r.season_accuracy)}%
         (${r.season_pairs} pairs): race duels of new pairs are no better than a coin flip.</p>` : ""}
+      <p><strong>F1.5 — the championship without the top teams.</strong> A separate table under the season rating, not
+        part of the score: every race is re-scored among the remaining cars with today's points for all years
+        (25-18-15-12-10-8-6-4-2-1, sprint 8-7-6-5-4-3-2-1), without half or double points and the fastest-lap point. Since
+        2025 this is the official system, so with no teams excluded the table must match the official one — this is
+        checked before every release. By default the top teams are those above the biggest points drop in the
+        constructors' table (same points), looked for after the 2nd…5th team: the boundary sits where you can see it in
+        the table, and a top driver's teammate stays in the top with the team. The biggest gap overall does not work: it
+        often separates one leader from the chasers (Mercedes 2020, McLaren 2025), which would put Red Bull and Ferrari into
+        F1.5. Check over 1996–2026: the boundary matches an independent rule “a podium in at least every fourth race” in 25
+        seasons of 31 and differs where it is genuinely debatable (Jordan 1999, McLaren 2006, Williams 2014). If the second
+        drop is at least 65% of the first, the boundary is marked as debatable. For the first three races of a season the
+        top is taken from last season. Any team can be excluded or brought back.</p>
       <p><strong>Foundations.</strong>
         ${link("https://www.degruyterbrill.com/document/doi/10.1515/jqas-2015-0050/html", "Bell et al. (2016)")} —
         a multilevel driver / team / team-season model;
@@ -3083,6 +3302,7 @@
     syncScopeSeg();
     renderScopeNote();
     renderAll();
+    renderF15();
     writeHash();
     if (!ever) syncGraph(state.driver);
   }
@@ -3135,6 +3355,10 @@
   render();
   initGraph();
 
+  $("#f15-reset").addEventListener("click", () => {
+    f15Choice.delete(state.scope);
+    renderF15();
+  });
   $("#sheet-backdrop").addEventListener("click", closeSheet);
   for (const button of document.querySelectorAll("[data-sheet-close]")) button.addEventListener("click", closeSheet);
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeSheet(); });

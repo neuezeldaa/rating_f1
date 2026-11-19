@@ -335,6 +335,25 @@ th.num, td.num { text-align: right; font-family: var(--mono); white-space: nowra
   border: 1px solid var(--line-3); color: var(--text-3);
 }
 
+/* ---------- F1.5: чемпионат без топ-команд ---------- */
+.f15-card { border-top: 1px solid var(--line); padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 12px; }
+.f15-card > .hint { max-width: 980px; }
+.f15-teams { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.f15-chip { display: inline-flex; align-items: center; gap: 6px; }
+.f15-chip .stripe { height: 12px; }
+.f15-chip .f15-pts { font-size: 11px; color: var(--muted); }
+.f15-chip[aria-pressed="true"] { border-color: var(--line-2); color: var(--muted); background: var(--control); }
+.f15-chip[aria-pressed="true"] .f15-team { text-decoration: line-through; }
+.f15-cut {
+  font-size: 11px; color: var(--negative); padding: 2px 6px; align-self: stretch; display: inline-flex; align-items: center;
+  border-left: 1px dashed var(--negative); border-right: 1px dashed var(--negative);
+}
+.f15-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
+.f15-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.f15-who-text { min-width: 0; }
+.f15-who .dname { font-size: 14px; }
+.f15-tables tr.selected td { background: var(--row-selected); }
+
 /* ---------- граф напарников ---------- */
 .graph-card {
   border-top: 1px solid var(--line); padding: 28px 32px 32px;
@@ -404,6 +423,7 @@ footer { color: var(--disabled); font-size: 12px; padding: 16px 32px 32px; borde
   .dteams { display: none; }
   .graph-card { grid-template-columns: minmax(0, 1fr) 380px; }
   .graph-side { padding-top: 44px; }
+  .f15-tables { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 }
 @media (min-width: 1440px) {
   .shell { grid-template-columns: 270px minmax(0, 1fr) 360px; }
@@ -508,7 +528,7 @@ footer { color: var(--disabled); font-size: 12px; padding: 16px 32px 32px; borde
   .mb-open { font-size: 13px; color: var(--accent-soft); background: none; border: 0; padding: 10px 0 10px 12px; white-space: nowrap; }
   body[data-sheet] .mobile-bar { display: none; }
 
-  .graph-card { padding: 20px 16px 24px; }
+  .graph-card, .f15-card { padding: 20px 16px 24px; }
   .graph-stage { height: 360px; }
   .method { padding: 20px 16px 28px; }
   .method-cards { grid-template-columns: minmax(0, 1fr); }
