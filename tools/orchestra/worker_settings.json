@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/python.exe -I -m pytest)",
+      "Bash(.venv/Scripts/python.exe -I -m pytest *)",
+      "Bash(python -I -m pytest)",
+      "Bash(python -I -m pytest *)",
+      "Bash(.venv/Scripts/python.exe -I -m rating_f1.checks)",
+      "Bash(.venv/Scripts/python.exe -I -m rating_f1.pipeline --offline *)",
+      "Bash(.venv/Scripts/python.exe -I -m compileall *)",
+      "Bash(.venv/Scripts/python.exe -I -c *)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git grep *)",
+      "Bash(ls)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(grep *)",
+      "Bash(rg *)",
+      "Bash(pwd)"
+    ],
+    "deny": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git checkout *)",
+      "Bash(git switch *)",
+      "Bash(git reset *)",
+      "Bash(git rebase *)",
+      "Bash(git merge *)",
+      "Bash(git branch *)",
+      "Bash(git worktree *)",
+      "Bash(git stash *)",
+      "Bash(git clean *)",
+      "WebFetch",
+      "WebSearch"
+    ]
+  }
+}
