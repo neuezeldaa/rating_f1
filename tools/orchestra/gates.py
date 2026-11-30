@@ -6,7 +6,7 @@
 2. Секреты: в добавленных строках нет ключей, в том числе самого ключа исполнителя.
 3. Импорт: rating_f1 берётся из этой рабочей копии. Пакет стоит в окружении как editable, и без
    проверки тесты молча гоняли бы код main, а пайплайн писал бы в данные main.
-4. Сайт: правка app.js или style.css — с увеличенным ?v= в index.html (иначе браузеры возьмут
+4. Сайт: правка app.js, race.js или style.css — с увеличенным ?v= в index.html (иначе браузеры возьмут
    старую версию из кэша). Сам вид страницы проверяет оркестратор в браузере.
 5. Компиляция и тесты.
 6. Пайплайн без сети, rating_f1.checks и сравнение с main (metrics_diff) — если задача это просит
@@ -31,6 +31,8 @@ SECRETS = (re.compile(r"sk-[A-Za-z0-9_-]{20,}"), re.compile(r"-----BEGIN [A-Z ]*
            re.compile(r"AKIA[0-9A-Z]{16}"))
 PIPELINE = ["-I", "-m", "rating_f1.pipeline", "--offline", "--no-backtest", "--no-intervals"]
 TIMEOUT_TESTS_MIN = 20
+# Файлы сайта с номером версии в index.html: без нового номера браузеры возьмут старую копию из кэша.
+VERSIONED = ("app.js", "race.js", "style.css")
 TIMEOUT_PIPELINE_MIN = 45
 
 
@@ -112,12 +114,14 @@ def check_web(wt: Path, base: str, rows: list) -> Step | None:
     index_new = (wt / "web" / "index.html").read_text(encoding="utf-8")
     index_old = _git(wt, "show", f"{base}:web/index.html")
     problems = []
-    for asset in ("app.js", "style.css"):
+    for asset in VERSIONED:
         if f"web/{asset}" not in paths:
             continue
         pattern = re.compile(re.escape(asset) + r"\?v=(\d+)")
         old, new = pattern.search(index_old), pattern.search(index_new)
-        if not (old and new and int(new.group(1)) > int(old.group(1))):
+        if not new:
+            problems.append(f"{asset} изменён, а в index.html он не подключён с ?v=")
+        elif old and int(new.group(1)) <= int(old.group(1)):
             problems.append(f"{asset} изменён, а номер ?v= у него в index.html не увеличен")
     return Step("Сайт", False if problems else None,
                 "\n".join(problems) or "версии файлов увеличены; вид страницы проверяет оркестратор в браузере")

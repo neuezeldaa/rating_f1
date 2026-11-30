@@ -1,4 +1,9 @@
-"""Выгрузка для сайта: JSON-файлы (контракт данных) и data.js для открытия двойным кликом."""
+"""Выгрузка для сайта: JSON-файлы (контракт данных), data.js и файлы сезонов разбора гонок.
+
+Сайт открывается и двойным кликом (file://), поэтому данные подключаются обычными скриптами:
+data.js задаёт window.F1_DATA, а web/data/races/<сезон>.js — window.F1_RACES[<сезон>]. Файл
+сезона грузится только при открытии разбора гонки и собирается export_races из таблиц пайплайна.
+"""
 from __future__ import annotations
 
 import json
@@ -24,11 +29,22 @@ from .config import (
 from .ingest.fia import FIRST_SEASON as FIA_FIRST_SEASON
 from .ingest.wiki import FILE_PAGES, IMAGE_HOSTS
 from .intervals import encode
+from .race_analysis import (CHARGE_GRID_POS, CLOSE_GAP_S, PHOTO_GAP_S, RACE_GROUPS,
+                            SPECTACLE_FEATURES, SPECTACLE_PCT, TURNING_PCT, lap_times)
+from .title_odds import K0 as TITLE_K0
+from .title_odds import SIMS as TITLE_SIMS
 
 STAT_COLS = ["points", "wins", "podiums", "top10", "poles", "fastest_laps", "grand_slams", "dotd",
              "driver_errors", "crashes", "collisions", "contacts", "victims", "mechanical", "penalties",
              "penalties_other", "finished", "overtakes_total", "standouts"]
 WIKI_LINK = ("https://ru.wikipedia.org/", "https://en.wikipedia.org/")
+# Столбцы строки гонки в файле сезона — общие для всех гонок; порядок читает site/race.js.
+RACE_COLS = ["driver", "team", "grid", "finish", "category", "detail", "points", "base_points",
+             "exp_pos", "exp_points", "points_above_car", "quali_pos", "quali_gap", "pace_gap",
+             "lap1_gain", "passes_made", "passes_lost", "pit_stops", "penalty_s", "mate_quali",
+             "mate_pace", "mate_finish", "partial", "nocar", "score"]
+# Ключ season/round гонки — как в race_analysis и title_odds.
+RACE_KEY = ["season", "round"]
 
 
 def _clean(obj):
@@ -95,20 +111,262 @@ def _entries(table: pd.DataFrame, teams: dict, extra: dict) -> list:
     return out
 
 
+def season_text(season: int, payload: dict) -> str:
+    """Текст файла сезона: обёртка window.F1_RACES[<сезон>] и JSON без пробелов (страница — file://)."""
+    return ("window.F1_RACES = window.F1_RACES || {};\n"
+            f'window.F1_RACES["{int(season)}"] = '
+            + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+
+def _places(points, wins) -> np.ndarray:
+    """Места по очкам, при равенстве — больше побед; полностью равные делят место (method="min")."""
+    pts = np.asarray(points, dtype=float)
+    wn = np.asarray(wins, dtype=float)
+    out = np.ones(len(pts), dtype=int)
+    for i in range(len(pts)):
+        out[i] += int(np.sum((pts > pts[i]) | ((pts == pts[i]) & (wn > wn[i]))))
+    return out
+
+
+def _cum_wins(race_wins: pd.DataFrame, season: int, by: str, ids: list, rounds: list) -> pd.DataFrame:
+    """Победы по этапам нарастающим итогом: строки — этапы сезона, столбцы — участники."""
+    w = race_wins[race_wins["season"] == season]
+    if w.empty:
+        return pd.DataFrame(0.0, index=rounds, columns=ids)
+    pivot = w.groupby(["round", by]).size().unstack(fill_value=0)
+    return pivot.reindex(index=rounds, columns=ids, fill_value=0).cumsum()
+
+
+def _champ_rows(odds: pd.DataFrame, by: str, season: int, rounds: list, ids: list, index_map: dict,
+                wins_cum: pd.DataFrame, standings: pd.Series | None = None) -> dict:
+    """Зачёт до и после этапа: [индекс, место до, очки до, место после, очки после] по этапам.
+
+    Очки — points_after из title_odds (официальные очки уикенда нарастающим итогом), очки «до» —
+    сумма к прошлому этапу. Место — по очкам, при равенстве больше побед, полностью равные делят
+    место. До первого этапа места нет: турнирной таблицы ещё не существует. После последнего
+    этапа завершённого сезона место пилота — официальное (standings), очки — по-прежнему points_after.
+    """
+    d = odds[odds["season"] == season]
+    table = (d.pivot(index=by, columns="round", values="points_after")
+             .reindex(index=ids, columns=rounds).fillna(0.0))
+    before = table.shift(axis=1).fillna(0.0)
+    n_rounds = odds.attrs.get("n_rounds") or {}
+    last_done = bool(rounds) and int(rounds[-1]) == int(n_rounds.get(int(season), -1))
+    out = {}
+    for k, rnd in enumerate(rounds):
+        after = table[rnd].to_numpy(dtype=float)
+        place_after = _places(after, wins_cum.loc[rnd].to_numpy(dtype=float))
+        if k == 0:
+            prev, place_before = np.zeros_like(after), None
+        else:
+            prev = before[rnd].to_numpy(dtype=float)
+            place_before = _places(prev, wins_cum.loc[rounds[k - 1]].to_numpy(dtype=float))
+        if standings is not None and last_done and rnd == rounds[-1]:
+            # Официальное место есть не у всех (вне классификации — пусто): там оставляем своё.
+            official = [standings.get(i) for i in ids]
+            place_after = np.array([place_after[j] if pd.isna(pos) else int(pos)
+                                    for j, pos in enumerate(official)])
+        out[int(rnd)] = [
+            [index_map.get(i), None if place_before is None else int(place_before[j]),
+             float(prev[j]), int(place_after[j]), float(after[j])]
+            for j, i in enumerate(ids) if prev[j] > 0 or after[j] > 0
+        ]
+    return out
+
+
+def _odds_rows(odds: pd.DataFrame, by: str, rnd: int, index_map: dict) -> list:
+    """Шансы на титул после этапа: [индекс, p до, p после] только у тех, у кого шанс не нулевой."""
+    d = odds[odds["round"] == rnd]
+    d = d[(d["p_before"] > 0) | (d["p_after"] > 0)]
+    return [[index_map.get(i), float(b), float(a)]
+            for i, b, a in zip(d[by], d["p_before"], d["p_after"])]
+
+
+def _driver_index(value, index_map: dict):
+    """Индекс пилота (команды) в списке сезона; пустое значение — null."""
+    if value is None or value is pd.NA or pd.isna(value):
+        return None
+    return index_map.get(value)
+
+
+def export_races(data: dict) -> dict:
+    """Файлы сезонов web/data/races/<сезон>.js и указатель гонок для data.js.
+
+    data — заранее посчитанные таблицы пайплайна: tables, results, records, marked, weather, wet,
+    facts, spectacle, sig_drivers, sig_teams, medals, heroes, scores, waterfall, points,
+    odds_drivers, odds_teams, score_checks, backtest. Возвращает {"index": …для data.js и races.json,
+    "meta": …итоги проверок для meta.race_analysis}. Один файл на сезон с гонками: на странице
+    сезон грузится отдельным тегом <script> (обычный файл, а не fetch: сайт открывают и с file://).
+    Пилоты и команды заменены индексами в drivers/teams сезона, чтобы файл не раздувался именами.
+    """
+    tables = data["tables"]
+    results, records, marked = data["results"], data["records"], data["marked"]
+    facts, spectacle = data["facts"], data["spectacle"]
+    scores, waterfall, points = data["scores"], data["waterfall"], data["points"]
+    odds_d, odds_t = data["odds_drivers"], data["odds_teams"]
+    sig_d, sig_t = data["sig_drivers"], data["sig_teams"]
+    medals, heroes = data["medals"], data["heroes"]
+    wet = data["wet"]
+
+    races_meta = tables["races"].drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    # Трасса — идентификатор F1DB (как в справке о типах трасс): по нему сайт берёт русское название.
+    circuit_ids = tables["race_info"].drop_duplicates(RACE_KEY).set_index(RACE_KEY)["circuit"]
+    wet_idx = wet.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    weather = data["weather"].drop_duplicates(RACE_KEY).set_index(RACE_KEY) if len(data["weather"]) else None
+    spect_idx = spectacle.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    sig_d_idx = sig_d.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    sig_t_idx = sig_t.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    medal_idx = medals.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    hero_idx = heroes.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    fact_idx = facts.drop_duplicates(RACE_KEY).set_index(RACE_KEY)
+    point_idx = points.set_index(["season", "round", "driver_id"])["points"]
+    score_idx = {k: g.set_index("driver_id") for k, g in scores.groupby(RACE_KEY)}
+    wf_idx = {k: g.set_index("driver_id") for k, g in waterfall.groupby(RACE_KEY)}
+    laps_idx = {k: g for k, g in lap_times(marked).groupby(RACE_KEY)}
+    race_wins = results[(results["session"] == "R") & (results["position"] == 1)]
+    standings = tables["standings"]
+    score_cols = ["mate_quali", "mate_pace", "mate_finish", "partial", "nocar", "score"] + [
+        f"g_{group}" for group in RACE_GROUPS]
+
+    seasons = sorted(int(s) for s in records["season"].unique())
+    race_dir = WEB_DATA / "races"
+    race_dir.mkdir(parents=True, exist_ok=True)
+    index = {}
+    for season in seasons:
+        rec = records[records["season"] == season]
+        od = odds_d[odds_d["season"] == season]
+        td = odds_t[odds_t["season"] == season]
+        ids = sorted(set(rec["driver_id"]) | set(od["driver_id"]))
+        teams = sorted(set(rec["constructor_id"]) | set(td["constructor_id"]))
+        dmap = {d: i for i, d in enumerate(ids)}
+        tmap = {t: i for i, t in enumerate(teams)}
+        rounds = sorted(int(r) for r in rec["round"].unique())
+        wins_d = _cum_wins(race_wins, season, "driver_id", ids, rounds)
+        wins_t = _cum_wins(race_wins, season, "constructor_id", teams, rounds)
+        st = standings[standings["season"] == season].set_index("driver_id")["position"]
+        champ_d = _champ_rows(od, "driver_id", season, rounds, ids, dmap, wins_d, st)
+        champ_t = _champ_rows(td, "constructor_id", season, rounds, teams, tmap, wins_t)
+
+        races_list, season_index = [], []
+        for rnd in rounds:
+            key = (season, rnd)
+            sc = score_idx.get(key)
+            frame = rec[rec["round"] == rnd]
+            frame = frame.join(sc[score_cols], on="driver_id") if sc is not None else frame
+            finished = frame[frame["finish_pos"].notna()].sort_values(
+                ["finish_pos", "driver_id"], kind="mergesort")
+            retired = frame[frame["finish_pos"].isna()].sort_values(
+                ["laps", "driver_id"], ascending=[False, True], na_position="last", kind="mergesort")
+            ordered = pd.concat([finished, retired])
+            lt = laps_idx.get(key)
+            wf = wf_idx.get(key)
+            rows, groups, wfs, pos_l, gap_l, pit_l = [], [], [], [], [], []
+            for r in ordered.to_dict("records"):
+                driver = r["driver_id"]
+                rows.append([
+                    dmap.get(driver), tmap.get(r["constructor_id"]), r["grid_pos"], r["finish_pos"],
+                    "" if pd.isna(r["category"]) else str(r["category"]),
+                    "" if pd.isna(r["status_detail"]) else str(r["status_detail"]),
+                    point_idx.get((season, rnd, driver)), r["base_points"], r["exp_pos"], r["exp_points"],
+                    r["points_above_car"], r["quali_pos"], r["quali_gap"], r["pace_gap"],
+                    r["lap1_gain"], r["overtakes_made"], r["overtakes_lost"], r["pit_stops"],
+                    r["time_penalty_s"], r.get("mate_quali"), r.get("mate_pace"), r.get("mate_finish"),
+                    r.get("partial"), r.get("nocar"), r.get("score"),
+                ])
+                groups.append([r.get(f"g_{group}") for group in RACE_GROUPS])
+                if wf is not None and driver in wf.index:
+                    w = wf.loc[driver]
+                    wfs.append([w[c] for c in ("lap1", "passes", "own_pits", "retirements", "other", "penalties")])
+                else:
+                    wfs.append([None] * 6)
+                sub = lt[lt["driver_id"] == driver].sort_values("lap") if lt is not None else None
+                if sub is None or sub.empty:
+                    pos_l.append([])
+                    gap_l.append([])
+                    pit_l.append([])
+                else:
+                    pos_l.append([None if pd.isna(v) else int(v) for v in sub["position"]])
+                    gap_l.append([None if pd.isna(v) else round(float(v), 1) for v in sub["gap_leader_s"]])
+                    pit_l.append([int(v) for v in sub.loc[sub["pit_in"], "lap"]])
+
+            sp = spect_idx.loc[key] if key in spect_idx.index else None
+            spec = {
+                "index": None if sp is None else sp["spectacle"],
+                "pct": None if sp is None else sp["spectacle_pct"],
+                "rank": None if sp is None or pd.isna(sp["spectacle_rank"]) else int(sp["spectacle_rank"]),
+                "parts": {} if sp is None else {name: sp[f"p_{name}"] for name, _ in SPECTACLE_FEATURES},
+            }
+            sig = {"drivers": float(sig_d_idx.loc[key, "sig"]) if key in sig_d_idx.index else None,
+                   "teams": float(sig_t_idx.loc[key, "sig"]) if key in sig_t_idx.index else None}
+            medal_list = list(medal_idx.loc[key, "medals"]) if key in medal_idx.index else []
+            hr = hero_idx.loc[key] if key in hero_idx.index else None
+            hero_entry = {"hero": _driver_index(hr["hero"], dmap) if hr is not None else None,
+                          "disappointment": _driver_index(hr["disappointment"], dmap) if hr is not None else None,
+                          "underrated": _driver_index(hr["underrated"], dmap) if hr is not None else None,
+                          "dotd": _driver_index(hr["dotd"], dmap) if hr is not None else None}
+            w = wet_idx.loc[key] if key in wet_idx.index else None
+            wm = weather.loc[key] if weather is not None and key in weather.index else None
+            weather_entry = {"wet": None if w is None else bool(w["wet"]),
+                             "checked": None if w is None else bool(w["checked"]),
+                             "precip_mm": None if wm is None else wm["precip_mm"]}
+            info = races_meta.loc[key]
+            fact = {c: v for c, v in fact_idx.loc[key].items() if c not in RACE_KEY}
+            winner = finished[finished["finish_pos"] == 1]["driver_id"]
+            races_list.append({
+                "round": int(rnd), "name": info["race_name"], "date": info["date"],
+                "circuit": circuit_ids.get(key, info["circuit_id"]), "facts": fact, "spectacle": spec, "sig": sig,
+                "medals": medal_list, "weather": weather_entry, "heroes": hero_entry,
+                "rows": rows, "g": groups, "waterfall": wfs,
+                "laps": {"pos": pos_l, "gap": gap_l, "pit": pit_l},
+                "champ": {"drivers": champ_d.get(rnd, []), "teams": champ_t.get(rnd, [])},
+                "odds": {"drivers": _odds_rows(od, "driver_id", rnd, dmap),
+                         "teams": _odds_rows(td, "constructor_id", rnd, tmap)},
+            })
+            season_index.append([int(rnd), None if winner.empty else winner.iloc[0],
+                                 spec["index"], sig["drivers"], medal_list])
+        index[str(season)] = season_index
+        payload = {"season": season, "drivers": ids, "teams": teams, "groups": RACE_GROUPS,
+                   "cols": RACE_COLS, "races": races_list}
+        (race_dir / f"{season}.js").write_text(season_text(season, _clean(payload)), encoding="utf-8")
+
+    keep = {f"{s}.js" for s in seasons}
+    for old in race_dir.glob("*.js"):
+        if old.name not in keep:
+            old.unlink()
+
+    bt = data["backtest"]
+    meta = {
+        "scores": data["score_checks"],
+        "backtest": {
+            "model": bt["brier_model"], "rule": bt["brier_rule"],
+            "quarters": bt["quarters"].to_dict("records"),
+            "calibration": bt["calibration"].to_dict("records"),
+            "cal_error": bt["cal_error"], "n": bt["n"],
+        },
+        "k0": TITLE_K0, "sims": TITLE_SIMS, "close_gap_s": CLOSE_GAP_S,
+        "medals": {"spectacle_pct": SPECTACLE_PCT, "turning_pct": TURNING_PCT,
+                   "photo_gap_s": PHOTO_GAP_S, "charge_grid": CHARGE_GRID_POS},
+    }
+    return {"index": _clean(index), "meta": _clean(meta)}
+
+
 def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, context: pd.DataFrame,
                models: dict, backtest, expert: dict, counts: dict, expectations: dict, graph: dict,
                draws: dict | None = None, bios: dict | None = None, incidents: dict | None = None,
                validation: dict | None = None, conditions: tuple | None = None, races_extra: dict | None = None,
-               alltime: dict | None = None, rounds: dict | None = None, f15: dict | None = None) -> dict:
+               alltime: dict | None = None, rounds: dict | None = None, f15: dict | None = None,
+               race_analysis: dict | None = None) -> dict:
     """draws — пересчёты для вилок балла и места (intervals.bootstrap); None — без вилок.
     rounds — z групп после каждого этапа сезона (by_round.encode); alltime — рейтинг всех времён.
     f15 — чемпионат без топ-команд (f15.payload): классификация гонок и граница топа по сезонам.
     bios — краткие биографии из Википедии; incidents — происшествия по сезонам (stats.incident_lists);
     validation — проверки рейтинга (validate.report); conditions — дождь и типы трасс
-    (features/conditions.driver_conditions); races_extra — разметка гонок: wet, tracks.
+    (features/conditions.driver_conditions); races_extra — разметка гонок: wet, tracks;
+    race_analysis — таблицы разбора гонок (export_races): файлы сезонов и указатель гонок.
     """
     bios, incidents = bios or {}, incidents or {}
     cond_period, cond_season = conditions or ({}, {})
+    race = export_races(race_analysis) if race_analysis else {"index": {}, "meta": None}
     races = tables["races"]
     done = races[races["completed"]].sort_values(["season", "round"])
     last = done.iloc[-1]
@@ -230,6 +488,7 @@ def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, 
         "wet": wet_meta,
         "fia_from": FIA_FIRST_SEASON,
         "backtest": backtest,
+        "race_analysis": race["meta"],
         "expert": expert,
         "sources": [
             {"name": "Jolpica F1 API", "url": "https://api.jolpi.ca", "what": "результаты, квалификации, спринты"},
@@ -255,10 +514,11 @@ def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, 
     payload["draws"] = encode(draws) if draws else {}
     payload["by_round"] = rounds or {}
     payload["f15"] = f15 or {}
+    payload["races"] = race["index"]
     WEB_DATA.mkdir(parents=True, exist_ok=True)
     for old in ("seasons.json",):
         (WEB_DATA / old).unlink(missing_ok=True)
-    for name in ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_round", "f15"):
+    for name in ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_round", "f15", "races"):
         (WEB_DATA / f"{name}.json").write_text(
             json.dumps(payload[name], ensure_ascii=False, indent=1), encoding="utf-8")
     (WEB_DATA / "data.js").write_text(

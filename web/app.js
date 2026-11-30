@@ -1,7 +1,7 @@
 /* Рейтинг пилотов F1 — витрина.
  * Данные: window.F1_DATA из data/data.js (генерирует python -m rating_f1.pipeline).
  * В адресе хранится охват, пилот и с кем он сравнивается: #all/max_verstappen, #2026/antonelli,
- * #all/max_verstappen/hamilton
+ * #all/max_verstappen/hamilton; разбор гонки — #race/2024/12 и #race/2024/12/max_verstappen (race.js)
  */
 (function () {
   "use strict";
@@ -260,6 +260,7 @@
     weightTab: "presets",  // вкладка весов: готовые наборы или свои ползунки
     hops: 1,               // граф: 1 — прямые напарники, 2 — два шага, 0 — вся сеть
     more: false,           // раскрыт ли блок «Подробнее» в карточке
+    race: null,            // открытый разбор гонки: { season, round, driver } (race.js)
   };
 
   // Веса «Сбалансированного» набора (config.py), в процентах.
@@ -467,8 +468,23 @@
   }
 
   // ---------- состояние в адресе ----------
+  const RACE_KEY = "race";
+  // Адрес, который страница показывает сейчас: события истории с тем же адресом — не переход.
+  let routed = location.hash;
   function readHash() {
-    const [scope, driver, other] = decodeURIComponent(location.hash.replace(/^#/, "")).split("/");
+    const parts = decodeURIComponent(location.hash.replace(/^#/, "")).split("/");
+    state.race = null;
+    if (parts[0] === RACE_KEY) {
+      // #race/2024/12/max_verstappen — разбор гонки (race.js); охват страницы — сезон этой гонки
+      const [, season, round, driver] = parts;
+      if (scopes[season] && Number(round) > 0) {
+        state.scope = season;
+        state.race = { season, round: Number(round), driver: driver && drivers[driver] ? driver : null };
+        if (state.race.driver) state.driver = state.race.driver;
+      }
+      return;
+    }
+    const [scope, driver, other] = parts;
     if (scope === EVER_KEY && HAS_EVER) {
       state.scope = EVER_KEY;  // #ever/ayrton-senna — раскрытая строка таблицы всех времён
       const opened = driver && EVER.drivers.find((d) => d.id === driver);
@@ -483,7 +499,18 @@
     if (other && drivers[other] && other !== state.driver) state.compare = other;
   }
 
+  function raceHash(race) {
+    return `#${[RACE_KEY, race.season, race.round, ...(race.driver ? [race.driver] : [])].join("/")}`;
+  }
+
   function writeHash() {
+    if (state.race) {
+      const hash = raceHash(state.race);
+      if (location.hash !== hash) history.replaceState(null, "", hash);
+      routed = location.hash;
+      syncLangLink();
+      return;
+    }
     const parts = [state.scope];
     if (state.scope === EVER_KEY) {
       if (everState.open) parts.push(everState.open);
@@ -493,6 +520,7 @@
     }
     const hash = `#${parts.join("/")}`;
     if (location.hash !== hash) history.replaceState(null, "", hash);
+    routed = location.hash;
     syncLangLink();
   }
 
@@ -504,6 +532,7 @@
   }
 
   function setScope(key) {
+    state.race = null;
     state.scope = key;
     if (key !== EVER_KEY && !scopes[key].some((e) => e.id === state.driver)) state.driver = null;
     render();
@@ -2033,6 +2062,8 @@
       "What the rating would be if the season ended after that round. Early on there are few races, so scores " +
       "sit closer to 50. The gap to the teammate uses the rounds so far; the pair's level comes from the final " +
       "season model.")));
+    if (window.F1Race) box.append(el("p", "hint muted", L("Нажмите на этап — откроется разбор гонки.",
+      "Click a round to open the race analysis.")));
   }
 
   function drawRounds(node, key, path, id, otherId) {
@@ -2081,6 +2112,15 @@
         splitLine: { lineStyle: { color: c.grid, width: 1 } } },
       series: [...(otherId ? [series(otherId, lb, c.s2)] : []), series(id, la, c.s1)],
     });
+    // Нажатие на этап — разбор этой гонки с выделенным пилотом (race.js).
+    if (window.F1Race) {
+      chart.getZr().on("click", (event) => {
+        const [x] = chart.convertFromPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY]);
+        const i = Math.round(x);
+        if (i >= 0 && i < path.rounds.length) openRace(key, path.rounds[i], id);
+      });
+      chart.getZr().setCursorStyle("pointer");
+    }
   }
 
   // other — второй пилот из сравнения: рисуется вторым цветом поверх «среднего пилота».
@@ -2641,14 +2681,16 @@
   const F15 = DATA.f15 || {};
   const f15Choice = new Map();  // сезон → исключённые команды, если читатель менял выбор
 
-  function f15Standings(season, excluded) {
+  // upTo — только этапы до этого включительно (разбор гонки: таблица до и после этапа).
+  function f15Standings(season, excluded, upTo = Infinity) {
     const drivers = new Map();
     const teams = new Map();
     const entry = (map, id) => {
       if (!map.has(id)) map.set(id, { id, pts: 0, places: new Array(30).fill(0), starts: new Map() });
       return map.get(id);
     };
-    for (const [, sprint, classified, flat] of season.events) {
+    for (const [round, sprint, classified, flat] of season.events) {
+      if (round > upTo) continue;
       let place = 0;
       for (let i = 0; i < flat.length; i += 2) {
         const team = season.teams[flat[i + 1]];
@@ -3283,6 +3325,17 @@
   }
 
   function render() {
+    // Разбор гонки — отдельный вид: рейтинг, F1.5 и граф скрыты (body.race-mode в style.css).
+    const race = Boolean(state.race && window.F1Race);
+    document.body.classList.toggle("race-mode", race);
+    $("#race-view").hidden = !race;
+    if (race) {
+      syncScopeSeg();
+      writeHash();
+      window.F1Race.show(state.race);
+      return;
+    }
+    if (window.F1Race) window.F1Race.hide();
     const ever = state.scope === EVER_KEY;
     if (ever) {
       // «Все времена»: та же таблица и карточка, но свои пилоты (F1DB) и свои группы
@@ -3303,8 +3356,28 @@
     renderScopeNote();
     renderAll();
     renderF15();
+    if (window.F1Race) window.F1Race.season(ever || state.scope === PERIOD ? null : state.scope);
     writeHash();
     if (!ever) syncGraph(state.driver);
+  }
+
+  // Открыть разбор гонки: новая запись в истории, чтобы «Назад» вернул к рейтингу сезона.
+  function openRace(season, round, driver) {
+    state.race = { season: String(season), round: Number(round), driver: driver || null };
+    state.scope = String(season);
+    if (driver) state.driver = driver;
+    history.pushState(null, "", raceHash(state.race));
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function closeRace() {
+    if (!state.race) return;
+    const season = state.race.season;
+    state.race = null;
+    state.scope = season;
+    history.pushState(null, "", `#${season}${state.driver ? `/${state.driver}` : ""}`);
+    render();
   }
 
   // Страна по-английски — из идентификатора F1DB: «united-kingdom» → «United Kingdom».
@@ -3346,6 +3419,25 @@
     $("#weights-panel").open = DESKTOP.matches || MOBILE.matches;
     if (!MOBILE.matches) closeSheet();
   }
+
+  // Разбор гонки (race.js) — отдельный файл: ему нужны общие данные, состояние и функции страницы.
+  window.F1App = {
+    DATA, meta, drivers, scopes, state, PERIOD, EN, LOCALE, L, MINUS, FONT,
+    el, esc, num, signed, pct, int, plural, ord, name, gpName, cause, country, teamColor, circuitName,
+    palette, monoHead, statStrip, meter, scopeGroups, weightsFor, computeScope, seasonPath,
+    F15, f15Standings, f15Choice, openRace, closeRace, selectDriver, setScope, render, writeHash,
+  };
+  if (window.F1Race) window.F1Race.mount(window.F1App);
+
+  // «Назад» и «Вперёд» браузера, ссылки вида #race/… внутри страницы.
+  const onRoute = () => {
+    if (location.hash === routed) return;
+    routed = location.hash;
+    readHash();
+    render();
+  };
+  window.addEventListener("popstate", onRoute);
+  window.addEventListener("hashchange", onRoute);
 
   readHash();
   renderHeader();

@@ -14,13 +14,14 @@ import json
 import logging
 import sys
 import time
+from collections import Counter
 from datetime import date
 
 import numpy as np
 import pandas as pd
 import yaml
 
-from . import alltime, by_round, f15
+from . import alltime, by_round, f15, race_analysis, title_odds
 from .clean.collisions import collision_status
 from .clean.enrich import enrich_results, fill_missing_grid
 from .clean.overrides import load_overrides
@@ -33,7 +34,7 @@ from .export import _clean as clean_json
 from .export import export_web
 from .features.car_level import above_car, car_levels, sprint_records
 from .features.conditions import driver_conditions, track_types, wet_races
-from .features.laps import lap_features
+from .features.laps import lap_features, mark_laps
 from .features.quali import quali_pairs
 from .features.race import race_duels
 from .features.stats import incident_lists, race_records
@@ -124,6 +125,11 @@ def teammate_model(qp: pd.DataFrame, rd: pd.DataFrame, pp: pd.DataFrame, results
                                rng.choice(N_DRAWS, size=N_BOOT, replace=False))
     return (ratings.merge(skill, on=["driver_id", "season"], how="left"), models_hyper, pace_skill, car_draws,
             split_inputs)
+
+
+def _fmt(value, fmt: str = ".2f", suffix: str = "", scale: float = 1.0) -> str:
+    """Число для лога; вместо пустого значения — «—» (проверка могла не посчитаться)."""
+    return "—" if value is None else format(scale * value, fmt) + suffix
 
 
 def _log_scope(table: pd.DataFrame, names: pd.Series, title: str, n: int) -> None:
@@ -246,6 +252,45 @@ def main(argv=None) -> None:
     log.info("По ходу сезона: после последнего этапа расхождение с итогом сезона — %.4f z",
              by_round.final_gap(rounds_out, scopes))
 
+    # Разбор гонок: факты по кругам, оценка пилота за гонку, зрелищность, шансы на титул и медали.
+    # В рейтинг не идёт: здесь измеряется ход гонки и один день, а не качество пилота.
+    analysis_started = time.time()
+    archive = f1db.latest_release(offline=True)  # уже скачан при сборке таблиц
+    marked = mark_laps(tables["laps"], tables["pit_stops"])
+    facts = race_analysis.race_facts(marked, records, results)
+    spect = race_analysis.spectacle(facts, wet)
+    weekend = title_odds.weekend_points(results)
+    odds_drivers = title_odds.title_odds(weekend, tables["races"], by="driver_id")
+    odds_teams = title_odds.title_odds(weekend, tables["races"], by="constructor_id")
+    sig_drivers = title_odds.significance(odds_drivers, "driver_id")
+    sig_teams = title_odds.significance(odds_teams, "constructor_id")
+    deciders = title_odds.deciders(archive)
+    start_scores = race_analysis.race_scores(records, qp, pace_pairs, rd)
+    waterfall = race_analysis.position_waterfall(marked, records)
+    heroes = race_analysis.race_heroes(start_scores)
+    medals = race_analysis.race_medals(facts, spect, sig_drivers, sig_teams, deciders, wet,
+                                       race_analysis.first_wins(archive, tables["careers"]))
+    season_ratings = pd.concat([
+        df.loc[df["eligible"], ["rating"]].rename_axis("driver_id").reset_index().assign(season=int(key))
+        for key, df in scopes.items() if key != PERIOD], ignore_index=True)
+    score_check = race_analysis.score_checks(start_scores, season_ratings)
+    title_check = title_odds.backtest(odds_drivers, tables["standings"])
+    log.info("Оценка за гонку: повторяемость в сезоне %s, связь с рейтингом сезона %s, "
+             "гонщик дня — наш герой %s, в тройке лучших %s", _fmt(score_check["reliability"]),
+             _fmt(score_check["vs_season"]), _fmt(score_check["dotd_hero"], ".0f", "%", 100),
+             _fmt(score_check["dotd_top3"], ".0f", "%", 100))
+    log.info("Шансы на титул, бэктест по этапам (%s): Брайер модели %s, правила «лидер станет чемпионом» %s; "
+             "ошибка калибровки %s п.п.", title_check["n"], _fmt(title_check["brier_model"], ".3f"),
+             _fmt(title_check["brier_rule"], ".3f"), _fmt(title_check["cal_error"], ".1f"))
+    medal_counts = Counter(medal for group in medals["medals"] for medal in group)
+    log.info("Медали гонок: %s", ", ".join(f"{name} {n}" for name, n in medal_counts.most_common()))
+    race_data = {"tables": tables, "results": results, "records": records, "marked": marked,
+                 "weather": weather, "wet": wet, "facts": facts, "spectacle": spect,
+                 "sig_drivers": sig_drivers, "sig_teams": sig_teams,
+                 "medals": medals, "heroes": heroes, "scores": start_scores, "waterfall": waterfall,
+                 "points": weekend, "odds_drivers": odds_drivers, "odds_teams": odds_teams,
+                 "score_checks": score_check, "backtest": title_check}
+
     graph = build_graph(results, tables["constructors"], qp, rd, pace_pairs, scopes[PERIOD], starts_map)
     gs = graph["stats"]
     log.info("Граф напарников: %s пилотов, %s пар (слабых, до %s гонок: %s), компонент %s, "
@@ -284,6 +329,7 @@ def main(argv=None) -> None:
                  "fia_verdicts": verdicts.drop(columns=["title"]).assign(title=verdicts["title"].astype(str)),
                  "race_records": records.drop(columns=["status_detail"]).assign(
                      status_detail=records["status_detail"].astype(str)),
+                 "race_facts": facts, "race_scores": start_scores,
                  "scores": scores})
 
     check = None
@@ -316,7 +362,6 @@ def main(argv=None) -> None:
     bios = driver_bios(tables["drivers"], offline=args.offline, refresh=args.refresh)
 
     # Все времена (1950+): упрощённая модель на F1DB — результаты, квалификация, сеть напарников, карьера.
-    archive = f1db.latest_release(offline=True)  # уже скачан при сборке таблиц
     ever = alltime.build(archive)
     ever_check = alltime.validate(ever)
     log.info("Все времена %s–%s: пилотов в пуле %s; прогноз новых пар — квала %.0f%% из %s, финиш %.0f%% из %s; "
@@ -339,7 +384,11 @@ def main(argv=None) -> None:
         if "f1db_id" in tables["careers"] else {}   # пилот F1DB → его полная карточка 1996+
     export_web(tables, scopes, teammate, raw, context, models_hyper, check, expert_meta, counts, expectations, graph,
                draws, bios, incident_lists(records), validation, conditions, {"wet": wet, "tracks": tracks},
-               alltime.payload(ever, archive, ever_check, cards), by_round.encode(rounds_out), f15=f15_data)
+               alltime.payload(ever, archive, ever_check, cards), by_round.encode(rounds_out), f15=f15_data,
+               race_analysis=race_data)
+    log.info("Разбор гонок: гонок %s, файлов сезонов — %s; расчёт и выгрузка — %.0f с",
+             int(records[["season", "round"]].drop_duplicates().shape[0]), len(seasons),
+             time.time() - analysis_started)
 
     _log_scope(scopes[PERIOD], names, f"Общий рейтинг {seasons[0]}–{seasons[-1]}", 15)
     _log_scope(scopes[str(seasons[-1])], names, f"Сезон {seasons[-1]}", 8)

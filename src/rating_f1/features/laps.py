@@ -81,12 +81,14 @@ def lap_one(laps: pd.DataFrame, results: pd.DataFrame) -> pd.DataFrame:
     return out[KEY + ["driver_id", "grid_pos", "lap1_gain"]]
 
 
-def overtakes(marked: pd.DataFrame) -> pd.DataFrame:
-    """Обгоны на трассе между соседними кругами.
+def passes_by_lap(marked: pd.DataFrame) -> pd.DataFrame:
+    """Обгоны на трассе по кругам: сколько пилот отыграл и потерял на каждом круге.
 
-    Пилот A обогнал B на круге L, если в конце круга L−1 он был позади, а в конце круга L
-    впереди; круг L не нейтрализован; ни A, ни B не заезжали в боксы и не выезжали из них
-    на круге L; оба проехали круг L (сход соперника обгоном не считается).
+    Правило то же, что было в overtakes: пилот A обогнал B на круге L, если в конце круга L−1
+    он был позади, а в конце круга L впереди; круг L не нейтрализован; ни A, ни B не заезжали
+    в боксы и не выезжали из них на круге L; оба проехали круг L (сход соперника обгоном не
+    считается). Круги, где пары нет (первый круг, нейтрализация, пропуск круга), дают нули,
+    чтобы сумма по кругам совпадала с прежним счётом обгонов на гонку.
     """
     rows = []
     for (season, rnd), race in marked.groupby(KEY, sort=False):
@@ -94,21 +96,44 @@ def overtakes(marked: pd.DataFrame) -> pd.DataFrame:
         pit = (race.assign(pit=(race["pit_in"] | race["pit_out"]).astype(int))
                .pivot(index="driver_id", columns="lap", values="pit").fillna(0).astype(bool))
         neutral = race.groupby("lap")["neutral"].first()
-        made = np.zeros(len(pos))
-        lost = np.zeros(len(pos))
+        drivers = pos.index
         laps = list(pos.columns)
+        zero = np.zeros(len(drivers))
+        made = {laps[0]: zero}
+        lost = {laps[0]: zero}
         for prev_lap, lap in zip(laps, laps[1:]):
             if neutral.get(lap, False):
+                made[lap] = zero
+                lost[lap] = zero
                 continue
             prev = pos[prev_lap].to_numpy(dtype=float)
             cur = pos[lap].to_numpy(dtype=float)
             ok = np.isfinite(prev) & np.isfinite(cur) & ~pit[lap].to_numpy()
             passed = (prev[:, None] > prev[None, :]) & (cur[:, None] < cur[None, :]) & ok[:, None] & ok[None, :]
-            made += passed.sum(axis=1)
-            lost += passed.sum(axis=0)
-        rows.append(pd.DataFrame({"season": season, "round": rnd, "driver_id": pos.index,
-                                  "overtakes_made": made, "overtakes_lost": lost}))
-    return pd.concat(rows, ignore_index=True)
+            made[lap] = passed.sum(axis=1)
+            lost[lap] = passed.sum(axis=0)
+        rows.append(pd.DataFrame({
+            "season": season, "round": rnd,
+            "lap": np.repeat(laps, len(drivers)),
+            "driver_id": np.tile(drivers.to_numpy(), len(laps)),
+            "made": np.concatenate([made[lap] for lap in laps]),
+            "lost": np.concatenate([lost[lap] for lap in laps]),
+        }))
+    out = pd.concat(rows, ignore_index=True)
+    # Пилот в круге, который он не проехал, ничего не обгонял: оставляем только настоящие круги.
+    return out.merge(marked[KEY + ["driver_id", "lap"]].drop_duplicates(), on=KEY + ["driver_id", "lap"])
+
+
+def overtakes(marked: pd.DataFrame) -> pd.DataFrame:
+    """Обгоны на трассе между соседними кругами — сумма passes_by_lap по кругам гонки.
+
+    Пилот A обогнал B на круге L, если в конце круга L−1 он был позади, а в конце круга L
+    впереди; круг L не нейтрализован; ни A, ни B не заезжали в боксы и не выезжали из них
+    на круге L; оба проехали круг L (сход соперника обгоном не считается).
+    """
+    per_lap = passes_by_lap(marked)
+    return (per_lap.groupby(KEY + ["driver_id"], as_index=False)[["made", "lost"]]
+            .sum().rename(columns={"made": "overtakes_made", "lost": "overtakes_lost"}))
 
 
 def teammate_pace_pairs(marked: pd.DataFrame, results: pd.DataFrame) -> pd.DataFrame:

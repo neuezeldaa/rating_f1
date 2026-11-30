@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <!-- data-en / data-en-aria / data-en-title — английский текст: app.js подставляет его при ?lang=en -->
@@ -21,12 +21,16 @@
       <!-- Охват: «Все времена», весь период, сезон (собирает app.js) -->
       <div class="seg scope-seg" id="scope-seg" role="group" aria-label="Охват" data-en-aria="Scope"></div>
       <nav class="top-links" aria-label="Разделы" data-en-aria="Sections">
+        <a href="#races-card" data-scroll="races-card" id="races-link" data-en="Races" hidden>Гонки</a>
         <a href="#f15" data-scroll="f15" id="f15-link" hidden>F1.5</a>
         <a href="#method" data-scroll="method" data-en="Method">Методика</a>
         <a href="#graph-card" data-scroll="graph-card" data-en="Teammate graph">Граф напарников</a>
         <a class="lang-switch" id="lang-switch" href="?lang=en" hreflang="en" lang="en">English</a>
       </nav>
     </header>
+
+    <!-- Разбор гонки: отдельный вид по адресу #race/<сезон>/<этап>[/<пилот>] (собирает race.js) -->
+    <section class="race-view" id="race-view" aria-live="polite" hidden></section>
 
     <!-- На телефоне: готовые наборы весов одной прокручиваемой строкой -->
     <div class="chips" id="preset-chips" role="group" aria-label="Готовые наборы весов" data-en-aria="Weight presets"></div>
@@ -66,6 +70,9 @@
 
       <aside class="rail rail-right driver sheet" id="driver" aria-live="polite"></aside>
     </div>
+
+    <!-- Гонки сезона: плитки этапов с победителем и медалями — только в сезоне (собирает race.js) -->
+    <section class="races-card" id="races-card" aria-labelledby="races-title" hidden></section>
 
     <!-- F1.5: чемпионат без топ-команд — только в сезоне (собирает app.js, renderF15) -->
     <section class="f15-card" id="f15" aria-labelledby="f15-title" hidden>
@@ -140,7 +147,8 @@
   <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-  <script src="data/data.js?v=25"></script>
-  <script src="app.js?v=46"></script>
+  <script src="data/data.js?v=26"></script>
+  <script src="race.js?v=7"></script>
+  <script src="app.js?v=47"></script>
 </body>
 </html>

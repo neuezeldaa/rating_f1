@@ -4,7 +4,9 @@
 исполнителя и проверяет результат. Исполнитель — Claude Code CLI без диалога (-p) на модели
 DeepSeek V4.1 Flash 1017 через AITUNNEL (aitunnel.ru): Anthropic-совместимый адрес, оплата в рублях.
 Каждая задача — своя рабочая копия (git worktree) .orchestra/worktrees/<ID> на ветке task/<ID>:
-main исполнитель не трогает.
+main исполнитель не трогает. Ветка задачи начинается от base из файла задачи (по умолчанию main):
+так серия задач строится друг на друге в своей ветке, а в main попадает одним решением владельца.
+Рейтинг ворота сравнивают с baseline (по умолчанию — с той же основой).
 
 Запуск из корня репозитория основным окружением (.venv/Scripts/python.exe -I tools/orchestra/orchestra.py …):
     doctor [--ping]                — окружение, CLI, ключ, расход; --ping — один короткий запрос
@@ -252,7 +254,8 @@ def load_task(task_id: str) -> dict:
         _, head, body = text.split("---", 2)
         meta = yaml.safe_load(head) or {}
     task = {"id": task_id, "title": "", "allowed": [], "pipeline": False, "expect_rating_change": False,
-            "tests_modify": False, "budget_rub": TASK_BUDGET_RUB, "timeout_min": TIMEOUT_MIN, "max_turns": MAX_TURNS}
+            "tests_modify": False, "budget_rub": TASK_BUDGET_RUB, "timeout_min": TIMEOUT_MIN, "max_turns": MAX_TURNS,
+            "base": "main", "baseline": None}
     task.update({k: v for k, v in meta.items() if v is not None})
     task["body"] = body.strip()
     return task
@@ -286,7 +289,7 @@ def prepare_tree(tree: Path) -> None:
         shutil.copytree(REPO / "web" / "data", tree / "web" / "data")
 
 
-def ensure_tree(task_id: str) -> Path:
+def ensure_tree(task_id: str, base: str = "main") -> Path:
     tree = tree_of(task_id)
     if not tree.exists():
         TREES.mkdir(parents=True, exist_ok=True)
@@ -294,7 +297,7 @@ def ensure_tree(task_id: str) -> Path:
         if git("branch", "--list", branch):
             git("worktree", "add", str(tree), branch)
         else:
-            git("worktree", "add", "-b", branch, str(tree), "main")
+            git("worktree", "add", "-b", branch, str(tree), base)
         say("Рабочая копия:", tree, "— ветка", branch)
     prepare_tree(tree)
     return tree
@@ -314,8 +317,9 @@ def remove_tree(tree: Path) -> None:
         point_venv(REPO)  # окружение не должно смотреть в удалённую папку; запуск задачи направит его снова
 
 
-def base_of(task_id: str) -> str:
-    return git("merge-base", "main", f"task/{task_id}")
+def base_of(task: dict) -> str:
+    """Общий предок ветки задачи и её основы (base): от него считается дифф задачи."""
+    return git("merge-base", task.get("base") or "main", f"task/{task['id']}")
 
 
 def data_fingerprint() -> str:
@@ -512,11 +516,13 @@ def run_worker(task: dict, tree: Path, run_dir: Path, profile_name: str, key: st
 
 
 def run_gates(task: dict, tree: Path, run_dir: Path, key: str | None) -> dict:
-    base = base_of(task["id"])
+    base = base_of(task)
     rows = gates.changed_files(tree, base)
     baseline = None
     if gates.needs_pipeline(task, rows):
-        baseline = ensure_baseline(base) / "web-data"
+        # Рейтинг сравнивается с baseline (например, с main, когда серия задач идёт в своей ветке).
+        ref = task.get("baseline")
+        baseline = ensure_baseline(git("rev-parse", ref) if ref else base) / "web-data"
         point_venv(tree)  # база направляла окружение на свою копию
     say("Ворота…")
     return gates.run_all(task, tree, base, run_dir, tree / ".venv" / "Scripts" / "python.exe", baseline, key)
@@ -640,7 +646,7 @@ def cmd_run(args) -> None:
         prompt = task_prompt(task, Path(args.followup).read_text(encoding="utf-8"))
     with locked(f"run {task['id']}"):
         ensure_venv()
-        tree = ensure_tree(task["id"])
+        tree = ensure_tree(task["id"], task["base"])
         point_venv(tree)
         run_dir = new_run_dir(task["id"])
         before = main_state()
@@ -657,7 +663,7 @@ def cmd_prepare(args) -> None:
     task = load_task(args.id)
     with locked(f"prepare {task['id']}"):
         ensure_venv()
-        tree = ensure_tree(task["id"])
+        tree = ensure_tree(task["id"], task["base"])
         point_venv(tree)
     say("Рабочая копия готова:", tree)
 

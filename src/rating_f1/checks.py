@@ -2,16 +2,20 @@
 
 Сайт обновляется сам (GitHub Actions), поэтому перед выкладкой проверяем то, что увидит
 посетитель: все ли сезоны на месте, баллы в пределах шкалы, места без пропусков, есть ли
-пересчёты для вилок, не провалились ли проверки модели. Если источник поменяет формат или
-расчёт сломается, проверка остановит выкладку — на сайте останется прошлая версия.
+пересчёты для вилок, не провалились ли проверки модели, читаются ли файлы сезонов разбора
+гонок (races_problems: победитель, шкалы, шансы на титул, разложение позиции и размер файла).
+Если источник поменяет формат или расчёт сломается, проверка остановит выкладку — на сайте
+останется прошлая версия.
 """
 from __future__ import annotations
 
 import base64
 import json
 import math
+import re
 import sys
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 
@@ -21,6 +25,22 @@ from .f15 import MODERN_FROM, TOP_MAX, standings
 SEASON_DRIVERS = (15, 32)   # пилотов в пуле сезона — с запасом на подмены и малые сезоны
 PERIOD_DRIVERS = 50         # в общей сводке — не меньше
 MAX_DATA_AGE_DAYS = 200     # последняя гонка не старше (межсезонье — около 100 дней)
+# Файл сезона грузится на странице только при открытии разбора гонки, но всё же должен оставаться
+# лёгким: 400 КБ — с запасом над нынешними файлами (см. отчёт пайплайна).
+MAX_RACE_FILE_KB = 400
+# Шансы на титул упакованы с округлением до 4 знаков: на 20 участников это до 0,001.
+ODDS_TOL = 0.001
+# Тождество разложения позиции проверяем с запасом на округление элементов разложения.
+WATERFALL_TOL = 0.01
+
+
+def read_season_file(path: Path) -> dict:
+    """Прочитать файл сезона web/data/races/<сезон>.js: снять обёртку и вернуть JSON."""
+    text = Path(path).read_text(encoding="utf-8")
+    match = re.search(r'window\.F1_RACES\[[^\]]*\]\s*=\s*(\{.*\})\s*;', text, re.S)
+    if match is None:
+        raise ValueError(f"{path}: нет обёртки window.F1_RACES[...] = {{…}};")
+    return json.loads(match.group(1))
 # Нижние границы проверок модели (сейчас: повторяемость итога 0,93, после смены команды 0,65,
 # сверка с экспертами 0,90): ниже — расчёт, скорее всего, сломан.
 MIN_RELIABILITY = 0.85
@@ -152,6 +172,97 @@ def f15_problems(data: dict, scopes: dict) -> list[str]:
     return out
 
 
+def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
+    """Разбор гонок: файл каждого сезона, его размер, победитель, шкалы и шансы на титул.
+
+    Проверяем то, что увидит страница: у каждого сезона из meta.scopes есть файл и запись в
+    указателе; гонок в файле — сколько завершено в сезоне (одного этапа может не быть: гонка с
+    меньше чем 10 стартовавшими не идёт в статистику, Гран-при США 2005); у победителя из
+    указателя finish = 1; score и индекс зрелищности в 0–100; шансы на титул до и после этапа
+    дают в сумме 1 по пилотам и командам; разложение изменения позиции сходится у
+    классифицированных с полными данными. Файл сезона — не больше MAX_RACE_FILE_KB.
+    """
+    out = []
+    season_races = meta.get("season_races") or {}
+    folder = Path(folder)
+    for key in sorted(k for k in (meta.get("scopes") or []) if k != "all"):
+        entries = index.get(key) or []
+        if not entries:
+            out.append(f"разбор гонок: нет записи в указателе для сезона {key}")
+        path = folder / f"{key}.js"
+        if not path.exists():
+            out.append(f"разбор гонок: нет файла сезона {key}")
+            continue
+        size_kb = path.stat().st_size / 1024
+        if size_kb > MAX_RACE_FILE_KB:
+            out.append(f"разбор гонок {key}: файл {size_kb:.0f} КБ больше {MAX_RACE_FILE_KB} КБ")
+        try:
+            data = read_season_file(path)
+        except (ValueError, json.JSONDecodeError) as exc:
+            out.append(f"разбор гонок {key}: файл не читается ({exc})")
+            continue
+        if int(data.get("season") or 0) != int(key):
+            out.append(f"разбор гонок {key}: в файле сезон {data.get('season')}")
+        races = data.get("races") or []
+        completed = (season_races.get(key) or {}).get("completed")
+        if completed is not None and len(races) not in (completed, completed - 1):
+            out.append(f"разбор гонок {key}: гонок {len(races)}, завершено {completed}")
+        cols = data.get("cols") or []
+        pos = {name: i for i, name in enumerate(cols)}
+        drivers = data.get("drivers") or []
+        by_round = {int(e[0]): e for e in entries if e}
+        seen = set()
+        for race in races:
+            rnd = int(race.get("round") or 0)
+            seen.add(rnd)
+            rows = race.get("rows") or []
+            winners = [r for r in rows if pos.get("finish") is not None
+                       and r[pos["finish"]] == 1]
+            if not winners:
+                out.append(f"разбор гонок {key}, этап {rnd}: нет финишировавшего первым")
+            else:
+                didx = winners[0][pos["driver"]] if pos.get("driver") is not None else None
+                winner = drivers[didx] if isinstance(didx, int) and 0 <= didx < len(drivers) else None
+                entry = by_round.get(rnd)
+                if entry is None:
+                    out.append(f"разбор гонок {key}, этап {rnd}: нет в указателе")
+                elif entry[1] != winner:
+                    out.append(f"разбор гонок {key}, этап {rnd}: в указателе победитель "
+                               f"{entry[1]}, в файле {winner}")
+            for r in rows:
+                score = r[pos["score"]] if pos.get("score") is not None else None
+                if score is not None and not (_finite(score) and 0 <= score <= 100):
+                    out.append(f"разбор гонок {key}, этап {rnd}: score вне 0–100")
+                    break
+            spect = (race.get("spectacle") or {}).get("index")
+            if spect is not None and not (_finite(spect) and 0 <= spect <= 100):
+                out.append(f"разбор гонок {key}, этап {rnd}: индекс зрелищности вне 0–100")
+            odds = race.get("odds") or {}
+            for kind in ("drivers", "teams"):
+                cells = odds.get(kind) or []
+                for col, name in ((1, "до"), (2, "после")):
+                    total = sum(c[col] for c in cells)
+                    if cells and abs(total - 1) > ODDS_TOL + 1e-9:
+                        out.append(f"разбор гонок {key}, этап {rnd}: сумма шансов на титул "
+                                   f"{name} этапа {total:.4f} ≠ 1")
+            water = race.get("waterfall") or []
+            if len(water) != len(rows):
+                out.append(f"разбор гонок {key}, этап {rnd}: разложение не совпадает со строками")
+                continue
+            for r, w in zip(rows, water):
+                grid = r[pos["grid"]] if pos.get("grid") is not None else None
+                finish = r[pos["finish"]] if pos.get("finish") is not None else None
+                if grid is None or finish is None or any(v is None for v in w):
+                    continue
+                if abs((grid - finish) - sum(w)) > WATERFALL_TOL:
+                    out.append(f"разбор гонок {key}, этап {rnd}: разложение позиции не сходится")
+                    break
+        missing = sorted(set(by_round) - seen)
+        if missing:
+            out.append(f"разбор гонок {key}: в указателе есть этапы без файла: {missing[:5]}")
+    return out
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -165,6 +276,8 @@ def main() -> None:
         found += rounds_problems(_load("by_round.json"), scopes)
     if (WEB_DATA / "f15.json").exists():
         found += f15_problems(_load("f15.json"), scopes)
+    if (WEB_DATA / "races.json").exists():
+        found += races_problems(meta, _load("races.json"), WEB_DATA / "races")
     if found:
         print("Проверки перед публикацией НЕ пройдены:")
         for p in found:
