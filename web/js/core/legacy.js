@@ -32,7 +32,13 @@
 
   // Без якоря главная (текущий сезон) остаётся на месте; переадресация — только для старых
   // адресов с якорем: #2026/max_verstappen, #race/…, #f15, #graph-card, #method и подобных.
-  if (location.hash && location.hash !== "#") location.replace(legacyTarget(location.hash));
+  function redirect() {
+    if (location.hash && location.hash !== "#") location.replace(legacyTarget(location.hash));
+  }
+  redirect();
+  // Старая ссылка при уже открытой главной (закладка, правка адреса) не перезагружает страницу —
+  // браузер меняет только якорь. Своих якорей у главной нет, поэтому и тогда — на нужную страницу.
+  window.addEventListener("hashchange", redirect);
 
   F1.core = Object.assign(F1.core || {}, { legacyTarget });
 })(window.F1 = window.F1 || {});
