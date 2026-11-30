@@ -7,16 +7,19 @@
 2. Секреты: в добавленных строках нет ключей, в том числе самого ключа исполнителя.
 3. Импорт: rating_f1 берётся из этой рабочей копии. Пакет стоит в окружении как editable, и без
    проверки тесты молча гоняли бы код main, а пайплайн писал бы в данные main.
-4. Сайт: правка app.js, race.js или style.css — с увеличенным ?v= в index.html (иначе браузеры возьмут
-   старую версию из кэша). Сам вид страницы проверяет оркестратор в браузере.
+4. Сайт: изменённый скрипт или стиль — с новым ?v= на каждой странице, где он подключён с номером
+   (иначе браузеры возьмут старую версию из кэша).
 5. Компиляция и тесты.
 6. Пайплайн без сети, rating_f1.checks и сравнение с main (metrics_diff) — если задача это просит
    или исполнитель менял src/: изменение кода расчёта должно быть видно по всей таблице.
+7. Отрисовка: страницы сайта в браузере без окна (rating_f1.webcheck, если он есть в копии) — если
+   менялся сайт или был пересчёт. Как страница выглядит, оркестратор смотрит сам.
 """
 from __future__ import annotations
 
 import fnmatch
 import json
+import posixpath
 import re
 import subprocess
 import time
@@ -32,8 +35,11 @@ SECRETS = (re.compile(r"sk-[A-Za-z0-9_-]{20,}"), re.compile(r"-----BEGIN [A-Z ]*
            re.compile(r"AKIA[0-9A-Z]{16}"))
 PIPELINE = ["-I", "-m", "rating_f1.pipeline", "--offline", "--no-backtest", "--no-intervals"]
 TIMEOUT_TESTS_MIN = 20
-# Файлы сайта с номером версии в index.html: без нового номера браузеры возьмут старую копию из кэша.
-VERSIONED = ("app.js", "race.js", "style.css")
+# Ссылка страницы на свой файл: src="js/core/i18n.js?v=3", href="style.css". Внешние адреса (https:),
+# якоря (#…), ссылки от корня и ?lang=en сюда не попадают. Номер ?v= нужен, чтобы браузер не взял
+# старую копию файла из кэша: был номер — после правки файла он должен смениться.
+LOCAL_REF = re.compile(r'(?:src|href)="(?![A-Za-z][A-Za-z0-9+.-]*:|[#?/])([^"?#]+)(?:\?v=([^"&#]*))?')
+TIMEOUT_RENDER_MIN = 10
 # Строка импорта (или её продолжение в скобках: одно имя на строке) — её правка в файле тестов
 # не считается изменением существующих тестов.
 IMPORT_LINE = re.compile(r"^\s*(from\s+\S+\s+import\b|import\s|[A-Za-z_]\w*(\s+as\s+\w+)?,?\s*\)?\s*$|\)\s*$)")
@@ -124,24 +130,43 @@ def check_import(py: Path, wt: Path) -> Step:
     return Step("Импорт из рабочей копии", ok, where or r.stderr.strip()[-500:])
 
 
+def page_refs(html: str) -> dict[str, str]:
+    """Свои файлы страницы → номер версии ?v= ("" — без номера)."""
+    return dict(LOCAL_REF.findall(html))
+
+
+def _versioned(html: str) -> set[tuple[str, str]]:
+    """Адреса своих файлов страницы с номером: (путь от корня репозитория, ?v=)."""
+    return {(posixpath.normpath(posixpath.join("web", ref)), v) for ref, v in page_refs(html).items() if v}
+
+
 def check_web(wt: Path, base: str, rows: list) -> Step | None:
-    paths = {p for _, p in rows}
-    if not any(p.startswith("web/") for p in paths):
+    """Изменённый скрипт или стиль — с новым ?v= на каждой странице, где он подключён с номером.
+
+    Браузер кэширует файл по адресу вместе с ?v=, а общий файл подключают несколько страниц
+    (web/*.html): прежний адрес с любой страницы основы — уже в кэше, в том числе для новой страницы.
+    Файл без номера проверять не на чем — такие номера ставит публикация по содержимому файла.
+    """
+    if not any(p.startswith("web/") for _, p in rows):
         return None
-    index_new = (wt / "web" / "index.html").read_text(encoding="utf-8")
-    index_old = _git(wt, "show", f"{base}:web/index.html")
-    problems = []
-    for asset in VERSIONED:
-        if f"web/{asset}" not in paths:
-            continue
-        pattern = re.compile(re.escape(asset) + r"\?v=(\d+)")
-        old, new = pattern.search(index_old), pattern.search(index_new)
-        if not new:
-            problems.append(f"{asset} изменён, а в index.html он не подключён с ?v=")
-        elif old and int(new.group(1)) <= int(old.group(1)):
-            problems.append(f"{asset} изменён, а номер ?v= у него в index.html не увеличен")
+    changed = {p for s, p in rows if s == "M" and p.startswith("web/")}
+    cached = set()
+    for name in _git(wt, "ls-tree", "--name-only", base, "web/").splitlines():
+        if name.endswith(".html"):
+            cached |= _versioned(_git(wt, "show", f"{base}:{name}"))
+    problems, pages = [], sorted((wt / "web").glob("*.html"))
+    for page in pages:
+        for path, version in sorted(_versioned(page.read_text(encoding="utf-8"))):
+            if path in changed and (path, version) in cached:
+                problems.append(f"{path} изменён, а в web/{page.name} он подключён с прежним ?v={version}")
     return Step("Сайт", False if problems else None,
-                "\n".join(problems) or "версии файлов увеличены; вид страницы проверяет оркестратор в браузере")
+                "\n".join(problems) or f"страниц: {len(pages)}, номера версий в порядке")
+
+
+def needs_render(wt: Path, rows: list, pipeline: bool) -> bool:
+    """Отрисовка страниц — если в копии есть проверка и менялся сайт или данные."""
+    return (wt / "src" / "rating_f1" / "webcheck.py").exists() and (
+        pipeline or any(p.startswith("web/") for _, p in rows))
 
 
 def run_command(name: str, args: list, cwd: Path, timeout_min: float, log: Path) -> Step:
@@ -197,6 +222,11 @@ def run_all(task: dict, wt: Path, base: str, run_dir: Path, py: Path, baseline: 
             steps.append(Step("Сравнение с main", None, "пропущено: нет пересчёта или базы"))
         else:
             steps.append(check_metrics(task, baseline, wt, run_dir))
+    # Отрисовка — последней и сама по себе: её ошибка не должна отменять сравнение рейтинга с main.
+    if needs_render(wt, rows, pipeline):
+        steps.append(Step("Отрисовка страниц", None, "пропущено: предыдущая проверка не пройдена") if broken
+                     else run_command("Отрисовка страниц", [str(py), "-I", "-m", "rating_f1.webcheck"], wt,
+                                      TIMEOUT_RENDER_MIN, run_dir / "webcheck.log"))
     result = {"ok": all(s.ok is not False for s in steps), "pipeline": pipeline, "files": rows,
               "steps": [asdict(s) for s in steps]}
     (run_dir / "gates.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

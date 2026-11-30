@@ -1,0 +1,107 @@
+/* Таблицы карточки, графа и методики; F1.5, граф, методика. Подключает index.html и будущие страницы методики и графа. */
+/* таблицы внутри карточки, графа и методики */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  text-align: left; font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+  padding: 6px 6px; border-bottom: 1px solid var(--line-3); white-space: nowrap;
+}
+td { padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 13px; }
+th.num, td.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+.sub { display: block; font-size: 11px; color: var(--muted); }
+.badge {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px;
+  border: 1px solid var(--line-3); color: var(--text-3);
+}
+/* Мелкие элементы, общие для нескольких разделов (перенесены из css/rating.css):
+   цветная полоска команды, имя пилота кнопкой, чип-переключатель. */
+.stripe { width: 3px; height: 18px; border-radius: 2px; flex: none; background: var(--tick); }
+.dname {
+  font-size: 15px; font-weight: 500; color: var(--text-1); background: none; border: 0; padding: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; text-align: left;
+}
+.chip {
+  font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid var(--line-3);
+  border-radius: 999px; padding: 4px 10px;
+}
+.chip:hover { background: var(--row-hover); }
+.chip[aria-pressed="true"] { border-color: var(--negative); color: var(--text-1); }
+
+/* ---------- F1.5: чемпионат без топ-команд ---------- */
+.f15-season { display: flex; align-items: center; gap: 8px; }
+.f15-season select {
+  font-size: 13px; background: var(--control); color: var(--text-1);
+  border: 1px solid var(--line-3); border-radius: 8px; padding: 5px 10px;
+}
+.f15-card { border-top: 1px solid var(--line); padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 12px; }
+.f15-card > .hint { max-width: 980px; }
+.f15-teams { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.f15-chip { display: inline-flex; align-items: center; gap: 6px; }
+.f15-chip .stripe { height: 12px; }
+.f15-chip .f15-pts { font-size: 11px; color: var(--muted); }
+.f15-chip[aria-pressed="true"] { border-color: var(--line-2); color: var(--muted); background: var(--control); }
+.f15-chip[aria-pressed="true"] .f15-team { text-decoration: line-through; }
+.f15-cut {
+  font-size: 11px; color: var(--negative); padding: 2px 6px; align-self: stretch; display: inline-flex; align-items: center;
+  border-left: 1px dashed var(--negative); border-right: 1px dashed var(--negative);
+}
+.f15-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
+.f15-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.f15-who-text { min-width: 0; }
+.f15-who .dname { font-size: 14px; }
+.f15-tables tr.selected td { background: var(--row-selected); }
+
+/* ---------- граф напарников ---------- */
+.graph-card {
+  border-top: 1px solid var(--line); padding: 28px 32px 32px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 32px;
+}
+.graph-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+.sec-head .hint { font-size: 12px; }
+.graph-main > .seg { align-self: flex-start; }
+.graph-stage { position: relative; height: 420px; background: var(--stage); border-radius: 10px; overflow: hidden; }
+.graph-chart { width: 100%; height: 100%; }
+.zoom { position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; gap: 2px; background: var(--control); border-radius: 8px; padding: 2px; }
+.zoom button {
+  width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1;
+}
+.zoom button:hover { background: var(--control-active); color: var(--text-1); }
+.graph-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.graph-side h3 { font-size: 14px; font-weight: 600; }
+.graph-key { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-3); line-height: 1.5; }
+.key-row { display: flex; gap: 10px; }
+.key-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex: none; margin-top: 4px; }
+.key-line { width: 12px; height: 2px; background: var(--text-3); flex: none; margin-top: 10px; }
+.key-ring { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--muted); flex: none; margin-top: 4px; }
+.key-path { width: 12px; height: 3px; background: var(--negative); flex: none; margin-top: 9px; }
+.path-find { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.path-find-label { font-size: 13px; color: var(--muted); }
+.path-find-row { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.path-find-row select { flex: 1 1 0; }
+.graph-summary { color: var(--text-3); font-size: 13px; }
+.graph-summary:empty { display: none; }
+.path { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.path:empty { display: none; }
+.path li { color: var(--text-3); font-size: 13px; }
+.path li strong { color: var(--text-1); font-weight: 600; }
+.mates-panel { border-top: 1px solid var(--line); padding-top: 12px; }
+.mates-panel > summary { cursor: pointer; font-size: 13px; color: var(--accent-soft); }
+.mates-panel .table-wrap { margin-top: 8px; }
+
+/* ---------- методика ---------- */
+.method { border-top: 1px solid var(--line); padding: 28px 32px 36px; display: flex; flex-direction: column; gap: 18px; }
+.method-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.mcard { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: var(--surface); border-radius: 10px; }
+.mcard .mnum { font: 500 12px var(--mono); color: var(--accent-soft); }
+.mcard .mtitle { font-size: 15px; font-weight: 600; }
+.mcard .mtext { font-size: 13px; line-height: 1.5; color: var(--text-3); text-wrap: pretty; }
+.method-body { border-top: 1px solid var(--line); padding-top: 16px; }
+.method-body p, .method-body li { color: var(--text-3); max-width: 980px; font-size: 14px; line-height: 1.55; }
+.method-body p { margin: 10px 0; }
+.method-body ul { padding-left: 20px; margin: 8px 0; display: grid; gap: 6px; }
+.method-body strong { color: var(--text-1); font-weight: 600; }
+.method-body table { max-width: 760px; margin: 8px 0; }
+
+footer { color: var(--disabled); font-size: 12px; padding: 16px 32px 32px; border-top: 1px solid var(--line); }
+

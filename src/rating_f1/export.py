@@ -1,8 +1,16 @@
-"""Выгрузка для сайта: JSON-файлы (контракт данных), data.js и файлы сезонов разбора гонок.
+"""Выгрузка для сайта: JSON-контракт, части данных для браузера и файлы сезонов.
 
 Сайт открывается и двойным кликом (file://), поэтому данные подключаются обычными скриптами:
-data.js задаёт window.F1_DATA, а web/data/races/<сезон>.js — window.F1_RACES[<сезон>]. Файл
-сезона грузится только при открытии разбора гонки и собирается export_races из таблиц пайплайна.
+части задают window.F1_PARTS[<имя>], а web/data/races/<сезон>.js — window.F1_RACES[<сезон>].
+Файл сезона грузится только при открытии разбора гонки и собирается export_races из таблиц
+пайплайна.
+
+Странице не нужна вся сводка сразу: главной хватает текущего сезона. Поэтому данные лежат
+частями: core.js (meta, drivers, races), season/<охват>.js (scopes, draws, by_round одного
+охвата), alltime.js, graph.js, f15.js. Каждая часть — обычный скрипт с обёрткой
+window.F1_PARTS[<имя>] = {…}; (общий реестр), поэтому подключается тегом <script> и работает
+с file://; страница берёт нужные части и сливает их на один уровень. JSON-файлы остаются
+контрактом данных: их читают checks.py, report.py и сравнение прогонов.
 """
 from __future__ import annotations
 
@@ -118,6 +126,43 @@ def season_text(season: int, payload: dict) -> str:
             + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
 
+def site_parts(payload: dict) -> dict[str, dict]:
+    """Части данных сайта: имя части → подмножество ключей payload.
+
+    core — meta, drivers, races; season/<охват> — scopes, draws и by_round только своего охвата;
+    alltime, graph, f15 — по одному ключу. Слияние частей на один уровень (merged[ключ].update)
+    даёт ровно payload: каждый ключ и каждый охват попадает в одну часть. Пустые draws и by_round
+    (пересчёт без вилок и без рейтинга по этапам) не попадают ни в одну часть по охватам, поэтому
+    кладём их пустыми в core — иначе при слиянии ключ бы пропал.
+    """
+    parts = {"core": {"meta": payload["meta"], "drivers": payload["drivers"],
+                      "races": payload["races"]}}
+    draws = payload.get("draws") or {}
+    rounds = payload.get("by_round") or {}
+    for scope in payload["scopes"]:
+        part = {"scopes": {scope: payload["scopes"][scope]}}
+        if scope in draws:
+            part["draws"] = {scope: draws[scope]}
+        if scope in rounds:
+            part["by_round"] = {scope: rounds[scope]}
+        parts[f"season/{scope}"] = part
+    for key in ("alltime", "graph", "f15"):
+        if key in payload:
+            parts[key] = {key: payload[key]}
+    for key in ("draws", "by_round"):
+        if key in payload and not payload[key]:
+            parts["core"][key] = {}
+    return parts
+
+
+def part_text(name: str, part: dict) -> str:
+    """Текст файла части: обёртка window.F1_PARTS[<имя>] и JSON без пробелов (страница — file://)."""
+    return ("// Сгенерировано пайплайном: python -m rating_f1.pipeline\n"
+            "window.F1_PARTS = window.F1_PARTS || {};\n"
+            f'window.F1_PARTS["{name}"] = '
+            + json.dumps(part, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+
 def _places(points, wins) -> np.ndarray:
     """Места по очкам, при равенстве — больше побед; полностью равные делят место (method="min")."""
     pts = np.asarray(points, dtype=float)
@@ -190,11 +235,11 @@ def _driver_index(value, index_map: dict):
 
 
 def export_races(data: dict) -> dict:
-    """Файлы сезонов web/data/races/<сезон>.js и указатель гонок для data.js.
+    """Файлы сезонов web/data/races/<сезон>.js и указатель гонок для races.json и части core.
 
     data — заранее посчитанные таблицы пайплайна: tables, results, records, marked, weather, wet,
     facts, spectacle, sig_drivers, sig_teams, medals, heroes, scores, waterfall, points,
-    odds_drivers, odds_teams, score_checks, backtest. Возвращает {"index": …для data.js и races.json,
+    odds_drivers, odds_teams, score_checks, backtest. Возвращает {"index": …для races.json и core.js,
     "meta": …итоги проверок для meta.race_analysis}. Один файл на сезон с гонками: на странице
     сезон грузится отдельным тегом <script> (обычный файл, а не fetch: сайт открывают и с file://).
     Пилоты и команды заменены индексами в drivers/teams сезона, чтобы файл не раздувался именами.
@@ -516,14 +561,23 @@ def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, 
     payload["f15"] = f15 or {}
     payload["races"] = race["index"]
     WEB_DATA.mkdir(parents=True, exist_ok=True)
-    for old in ("seasons.json",):
+    # data.js — сводка старой одностраничной версии; страницы берут части, поэтому старый файл
+    # от прошлых прогонов не должен оставаться на сайте (как seasons.json).
+    for old in ("seasons.json", "data.js"):
         (WEB_DATA / old).unlink(missing_ok=True)
     for name in ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_round", "f15", "races"):
         (WEB_DATA / f"{name}.json").write_text(
             json.dumps(payload[name], ensure_ascii=False, indent=1), encoding="utf-8")
-    (WEB_DATA / "data.js").write_text(
-        "// Сгенерировано пайплайном: python -m rating_f1.pipeline\n"
-        "window.F1_DATA = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
-        encoding="utf-8",
-    )
+    # Данные для браузера частями: страница подключает только нужные и сливает их на один уровень.
+    parts = site_parts(payload)
+    season_dir = WEB_DATA / "season"
+    season_dir.mkdir(parents=True, exist_ok=True)
+    for name, part in parts.items():
+        path = WEB_DATA / f"{name}.js"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(part_text(name, part), encoding="utf-8")
+    season_keep = {f"{name.rsplit('/', 1)[-1]}.js" for name in parts if name.startswith("season/")}
+    for old in season_dir.glob("*.js"):
+        if old.name not in season_keep:
+            old.unlink()
     return payload

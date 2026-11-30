@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru" data-page="graph">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title data-en="Teammate graph — F1 Driver Rating">Граф напарников — Рейтинг пилотов F1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/sections.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <script src="js/core/errors.js"></script>
+</head>
+<body>
+  <div class="page">
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <header class="top" id="top"></header>
+
+    <main class="page-main">
+      <h1 data-en="Teammate graph">Граф напарников</h1>
+      <!-- Ссылку на карточку выбранного пилота ставит js/graph/page.js -->
+      <p class="hint"><a id="graph-card-link" href="index.html">Карточка пилота</a></p>
+
+      <section class="graph-card" id="graph-card" aria-labelledby="graph-title">
+        <div class="graph-main">
+          <div class="sec-head">
+            <h2 id="graph-title">Граф напарников</h2>
+            <span class="hint" id="graph-hint"></span>
+          </div>
+          <div class="seg" id="graph-hops" role="group" aria-label="Сколько шагов показывать" data-en-aria="How many steps to show"></div>
+          <div class="graph-stage">
+            <div class="zoom" role="group" aria-label="Масштаб графа" data-en-aria="Graph zoom">
+              <button type="button" id="graph-zoom-in" aria-label="Увеличить" title="Увеличить"
+                data-en-aria="Zoom in" data-en-title="Zoom in">+</button>
+              <button type="button" id="graph-zoom-out" aria-label="Уменьшить" title="Уменьшить"
+                data-en-aria="Zoom out" data-en-title="Zoom out">−</button>
+              <button type="button" id="graph-reset" aria-label="Показать целиком" title="Показать целиком"
+                data-en-aria="Fit to view" data-en-title="Fit to view">⤢</button>
+            </div>
+            <div id="graph" class="graph-chart" role="img"></div>
+          </div>
+        </div>
+        <div class="graph-side">
+          <h3 data-en="How to read it">Как читать</h3>
+          <div class="graph-key" id="graph-key"></div>
+          <div class="path-find">
+            <span class="path-find-label" data-en="Find a path">Найти путь</span>
+            <div class="path-find-row">
+              <select id="graph-from" aria-label="Пилот" data-en-aria="Driver"></select>
+              <span aria-hidden="true">→</span>
+              <select id="graph-to" aria-label="Путь до пилота" data-en-aria="Path to driver"></select>
+            </div>
+          </div>
+          <p class="graph-summary" id="graph-summary"></p>
+          <ol class="path" id="graph-path"></ol>
+          <details class="mates-panel" id="graph-mates-panel">
+            <summary id="graph-mates-title">Напарники</summary>
+            <div class="table-wrap"><table class="mini" id="graph-mates"></table></div>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer id="footer"></footer>
+  </div>
+
+  <!-- Части, из которых модули считают при загрузке (graph → gNodes), — до кода страницы -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="data/core.js"></script>
+  <script src="data/graph.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/nav.js"></script>
+  <script src="js/core/page.js"></script>
+  <script src="js/engine/weights.js"></script>
+  <script src="js/engine/graph.js"></script>
+  <script src="js/graph/view.js"></script>
+  <script src="js/graph/page.js"></script>
+</body>
+</html>

@@ -80,6 +80,16 @@ jobs:
       - name: Проверки перед публикацией
         run: python -I -m rating_f1.checks
 
+      # Страницы открываются в браузере без окна (Chrome есть в образе ubuntu-latest): ошибка скрипта,
+      # битый путь или пустой раздел — выкладки нет.
+      - name: Проверка страниц в браузере
+        run: python -I -m rating_f1.webcheck --require-browser
+
+      # Номера ?v= у своих скриптов, стилей и данных — по содержимому файлов: вернувшийся посетитель
+      # получает новую копию файла ровно тогда, когда файл изменился.
+      - name: Номера версий файлов сайта
+        run: python -I -m rating_f1.webcheck --stamp
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

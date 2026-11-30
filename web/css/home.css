@@ -1,0 +1,133 @@
+/* Главная: сезон, последний Гран-при, рейтинг сезона, карточка пилота, гонки и разделы.
+   Раскладка на переменных темы из css/base.css; плитки гонок — css/race.css. */
+.page-main.home-main { padding: 24px 32px 36px; gap: 20px; }
+.home-sub { font-size: 13px; color: var(--muted); margin-top: -10px; }
+
+/* ---------- последний Гран-при ---------- */
+.home-last {
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 18px 20px;
+}
+.home-last-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.home-last-head h2 { font-size: 17px; font-weight: 600; }
+.home-more { font-size: 13px; color: var(--accent-soft); text-decoration: none; }
+.home-more:hover { color: #9cc0f2; }
+.home-last-body { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px; }
+.home-last-main { display: flex; flex-direction: column; gap: 2px; min-width: 170px; }
+.home-last-main h3 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.home-last-date { font-size: 13px; color: var(--muted); }
+.home-last-row { display: flex; flex-direction: column; gap: 4px; min-width: 130px; }
+.home-last-label {
+  font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.home-last-winner { font-size: 16px; font-weight: 500; }
+.home-last .races-spec { width: 170px; }
+
+/* ---------- рейтинг сезона и карточка пилота ---------- */
+.home-rank { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1000px) {
+  .home-rank { grid-template-columns: minmax(0, 1fr) 340px; }
+}
+.home-board { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.home-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.home-board-head h2 { font-size: 17px; font-weight: 600; }
+
+.home-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.home-preset {
+  font-size: 13px; color: var(--text-2); background: transparent; border: 1px solid var(--line-2);
+  border-radius: 999px; padding: 6px 12px; transition: background-color 0.15s, border-color 0.15s;
+}
+.home-preset:hover { background: var(--row-hover); color: var(--text-1); }
+.home-preset[aria-pressed="true"] { background: var(--row-selected); border-color: var(--accent); color: var(--text-1); }
+.home-custom { font-size: 12px; color: var(--muted); }
+.home-custom a { color: var(--accent-soft); }
+
+.home-table { display: flex; flex-direction: column; min-width: 0; }
+.home-row {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) minmax(120px, 190px); gap: 12px;
+  align-items: center; padding: 7px 10px; border-radius: 8px; cursor: pointer;
+  transition: background-color 0.15s;
+}
+.home-row:hover { background: var(--row-hover); }
+.home-row.selected { background: var(--row-selected); }
+.home-row-head {
+  cursor: default; padding-bottom: 6px; border-bottom: 1px solid var(--line-3); border-radius: 0;
+  font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.home-row-head:hover { background: none; }
+.home-rank-num { font: 500 15px var(--mono); color: var(--text-3); text-align: right; }
+.home-row.selected .home-rank-num { color: var(--text-1); }
+.home-row-head .home-rank-num { font: inherit; color: inherit; }
+.home-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.home-row-head .home-who { gap: 0; }
+.home-name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-score { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.home-row-head .home-score { justify-content: flex-end; }
+.home-score .meter { flex: 1 1 auto; height: 6px; }
+.home-score .meter .fill { background: var(--bar); }
+.home-row.selected .home-score .meter .fill { background: var(--accent-soft); }
+/* вилка балла: в карточке признаков она скрыта, в таблице главной — видна поверх шкалы */
+.home-table .meter .band {
+  display: block; position: absolute; top: -2px; bottom: -2px; background: var(--text-1);
+  opacity: 0.5; border-radius: 2px;
+}
+.home-score-val { font: 600 14px var(--mono); text-align: right; min-width: 24px; }
+.home-board-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
+  padding: 4px 10px 0;
+}
+.home-board-foot .more-btn {
+  font-size: 13px; color: var(--text-1); background: var(--control); border: 1px solid var(--line-3);
+  border-radius: 8px; padding: 8px 14px;
+}
+.home-board-foot .more-btn:hover { background: var(--control-active); }
+
+.home-driver {
+  display: flex; flex-direction: column; gap: 14px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 18px 20px;
+  scroll-margin-top: 16px;
+}
+@media (min-width: 1000px) {
+  .home-driver { position: sticky; top: 16px; }
+}
+.home-driver-head { display: flex; flex-direction: column; gap: 2px; }
+.home-driver-head h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.home-driver-team { font-size: 13px; color: var(--muted); }
+.home-driver .stat-cell .value { font-size: 22px; }
+.home-driver .stat-cell .value.small { font-size: 16px; line-height: 32px; }
+.home-driver-note { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.home-driver .block { gap: 8px; }
+.home-driver .summary { font-size: 13px; }
+.home-driver-link { align-self: flex-start; font-size: 13px; color: var(--accent-soft); text-decoration: none; }
+.home-driver-link:hover { color: #9cc0f2; }
+
+/* ---------- последние гонки и разделы ---------- */
+.home-races-card, .home-sections-card {
+  display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 18px;
+}
+.home-races-card .sec-head h2, .home-sections-card .sec-head h2 { font-size: 17px; font-weight: 600; }
+.home-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.home-section {
+  display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; color: var(--text-1);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.home-section:hover { background: var(--row-hover); border-color: var(--line-4); color: var(--text-1); }
+.home-section-title { font-size: 15px; font-weight: 600; }
+.home-section-note { font-size: 13px; line-height: 1.45; color: var(--text-3); }
+
+@media (max-width: 899px) {
+  .page-main.home-main { padding: 20px 20px 32px; }
+}
+@media (max-width: 639px) {
+  .page-main.home-main { padding: 16px 12px 28px; gap: 16px; }
+  .home-last { padding: 14px; }
+  .home-last-main h3 { font-size: 19px; }
+  .home-last .races-spec { width: 100%; }
+  .home-row { grid-template-columns: 34px minmax(0, 1fr) 108px; gap: 8px; padding: 8px 6px; }
+  .home-rank-num { font-size: 14px; }
+  .home-name { font-size: 14px; }
+  .home-score { gap: 6px; }
+  .home-sections { grid-template-columns: minmax(0, 1fr); }
+  .home-races-card, .home-sections-card { padding-top: 14px; }
+}

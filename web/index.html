@@ -1,154 +1,92 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-page="home">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Рейтинг пилотов F1</title>
+  <title data-en="F1 Driver Rating">Рейтинг пилотов F1</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/rating.css">
+  <link rel="stylesheet" href="css/sections.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/race.css">
+  <link rel="stylesheet" href="css/home.css">
+  <!-- Старые ссылки одностраничного сайта переадресуются; адрес без якоря — уже главная -->
+  <script src="js/core/legacy.js"></script>
+  <script src="js/core/errors.js"></script>
 </head>
 <body>
-  <!-- data-en / data-en-aria / data-en-title — английский текст: app.js подставляет его при ?lang=en -->
   <div class="page">
-    <header class="top">
-      <div class="brand">
-        <h1 data-en="F1 Driver Rating">Рейтинг пилотов F1</h1>
-        <span class="top-meta" id="subtitle"></span>
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <header class="top" id="top"></header>
+
+    <main class="page-main home-main">
+      <!-- Заголовок сезона и строка о том, докуда дошли данные (js/home/last.js) -->
+      <h1 id="home-title" data-en="Season">Сезон</h1>
+      <p class="home-sub" id="home-sub"></p>
+
+      <!-- Последний Гран-при: название, дата, победитель, медали и зрелищность -->
+      <section class="home-last" id="home-last" aria-labelledby="home-last-title"></section>
+
+      <div class="home-rank">
+        <!-- Рейтинг сезона: наборы весов, 15 строк и ссылка на все сезоны -->
+        <section class="home-board" aria-labelledby="home-board-title">
+          <div class="home-board-head">
+            <h2 id="home-board-title" data-en="Season rating">Рейтинг сезона</h2>
+          </div>
+          <div class="home-presets" id="home-presets" role="group" aria-label="Готовые наборы весов" data-en-aria="Weight presets"></div>
+          <div class="home-table" id="home-table" role="table" aria-labelledby="home-board-title"></div>
+          <div class="home-board-foot">
+            <button type="button" class="more-btn" id="home-show-all" hidden></button>
+            <a class="link-btn" id="home-rating-all" href="rating.html#all"></a>
+          </div>
+        </section>
+        <!-- Короткая карточка выбранного пилота: на широком экране справа от таблицы -->
+        <aside class="home-driver" id="home-driver" aria-live="polite" aria-label="Выбранный пилот" data-en-aria="Selected driver"></aside>
       </div>
-      <!-- Охват: «Все времена», весь период, сезон (собирает app.js) -->
-      <div class="seg scope-seg" id="scope-seg" role="group" aria-label="Охват" data-en-aria="Scope"></div>
-      <nav class="top-links" aria-label="Разделы" data-en-aria="Sections">
-        <a href="#races-card" data-scroll="races-card" id="races-link" data-en="Races" hidden>Гонки</a>
-        <a href="#f15" data-scroll="f15" id="f15-link" hidden>F1.5</a>
-        <a href="#method" data-scroll="method" data-en="Method">Методика</a>
-        <a href="#graph-card" data-scroll="graph-card" data-en="Teammate graph">Граф напарников</a>
-        <a class="lang-switch" id="lang-switch" href="?lang=en" hreflang="en" lang="en">English</a>
-      </nav>
-    </header>
 
-    <!-- Разбор гонки: отдельный вид по адресу #race/<сезон>/<этап>[/<пилот>] (собирает race.js) -->
-    <section class="race-view" id="race-view" aria-live="polite" hidden></section>
-
-    <!-- На телефоне: готовые наборы весов одной прокручиваемой строкой -->
-    <div class="chips" id="preset-chips" role="group" aria-label="Готовые наборы весов" data-en-aria="Weight presets"></div>
-
-    <div class="shell" id="shell">
-      <!-- Веса: слева на большом экране, сворачиваемая панель на планшете, нижний лист на телефоне -->
-      <aside class="rail rail-left sheet" id="weights" aria-labelledby="weights-title">
-        <button type="button" class="sheet-close" data-sheet-close aria-label="Закрыть" data-en-aria="Close">×</button>
-        <details class="rail-panel" id="weights-panel" open>
-          <summary>
-            <span class="rail-title" id="weights-title" data-en="What makes the best driver?">Что делает пилота лучшим?</span>
-            <span class="rail-summary" id="weights-summary"></span>
-          </summary>
-          <p class="hint" id="weights-hint"></p>
-          <div class="seg seg-fill" id="weight-tabs" role="tablist" aria-label="Веса групп" data-en-aria="Group weights"></div>
-          <div class="preset-list" id="presets" role="tabpanel"></div>
-          <div class="slider-list" id="sliders" role="tabpanel" hidden></div>
-          <div class="fixed-weights" id="fixed-weights" hidden></div>
-        </details>
-      </aside>
-
-      <main class="center" id="center">
-        <div class="center-head">
-          <h2 id="ranking-title">Общий рейтинг</h2>
-          <span class="legend-line" id="ranking-legend"></span>
-        </div>
-        <div class="rank" id="ranking" role="table" aria-labelledby="ranking-title">
-          <div class="rank-head" id="ranking-head" role="row"></div>
-          <div class="rank-body" id="ranking-body" role="rowgroup"></div>
-        </div>
-        <div class="rank-foot">
-          <div class="table-more" id="table-more"></div>
-          <div class="heat-legend" id="heat-legend"></div>
-        </div>
-        <p class="season-note" id="scope-note"></p>
-      </main>
-
-      <aside class="rail rail-right driver sheet" id="driver" aria-live="polite"></aside>
-    </div>
-
-    <!-- Гонки сезона: плитки этапов с победителем и медалями — только в сезоне (собирает race.js) -->
-    <section class="races-card" id="races-card" aria-labelledby="races-title" hidden></section>
-
-    <!-- F1.5: чемпионат без топ-команд — только в сезоне (собирает app.js, renderF15) -->
-    <section class="f15-card" id="f15" aria-labelledby="f15-title" hidden>
-      <div class="sec-head">
-        <h2 id="f15-title" data-en="F1.5: the championship without the top teams">F1.5: чемпионат без топ-команд</h2>
-        <button type="button" class="link-btn" id="f15-reset" data-en="Back to the rule" hidden>Вернуть как по правилу</button>
-      </div>
-      <p class="hint" id="f15-hint"></p>
-      <div class="f15-teams" id="f15-teams" role="group" aria-label="Команды: нажмите, чтобы исключить или вернуть"
-        data-en-aria="Teams: press to exclude or bring back"></div>
-      <p class="hint f15-rule" id="f15-rule"></p>
-      <div class="f15-tables">
-        <div class="table-wrap"><table id="f15-drivers"></table></div>
-        <div class="table-wrap"><table id="f15-cons"></table></div>
-      </div>
-    </section>
-
-    <section class="graph-card" id="graph-card" aria-labelledby="graph-title">
-      <div class="graph-main">
+      <!-- Шесть последних гонок сезона плитками (js/home/last.js) -->
+      <section class="home-races-card" id="home-races-card" aria-labelledby="home-races-title">
         <div class="sec-head">
-          <h2 id="graph-title">Граф напарников</h2>
-          <span class="hint" id="graph-hint"></span>
+          <h2 id="home-races-title" data-en="Latest races">Последние гонки</h2>
+          <a class="link-btn" id="home-races-all" href="race.html" data-en="All races of the season →">Все гонки сезона →</a>
         </div>
-        <div class="seg" id="graph-hops" role="group" aria-label="Сколько шагов показывать" data-en-aria="How many steps to show"></div>
-        <div class="graph-stage">
-          <div class="zoom" role="group" aria-label="Масштаб графа" data-en-aria="Graph zoom">
-            <button type="button" id="graph-zoom-in" aria-label="Увеличить" title="Увеличить"
-              data-en-aria="Zoom in" data-en-title="Zoom in">+</button>
-            <button type="button" id="graph-zoom-out" aria-label="Уменьшить" title="Уменьшить"
-              data-en-aria="Zoom out" data-en-title="Zoom out">−</button>
-            <button type="button" id="graph-reset" aria-label="Показать целиком" title="Показать целиком"
-              data-en-aria="Fit to view" data-en-title="Fit to view">⤢</button>
-          </div>
-          <div id="graph" class="graph-chart" role="img"></div>
-        </div>
-      </div>
-      <div class="graph-side">
-        <h3 data-en="How to read it">Как читать</h3>
-        <div class="graph-key" id="graph-key"></div>
-        <div class="path-find">
-          <span class="path-find-label" data-en="Find a path">Найти путь</span>
-          <div class="path-find-row">
-            <select id="graph-from" aria-label="Пилот" data-en-aria="Driver"></select>
-            <span aria-hidden="true">→</span>
-            <select id="graph-to" aria-label="Путь до пилота" data-en-aria="Path to driver"></select>
-          </div>
-        </div>
-        <p class="graph-summary" id="graph-summary"></p>
-        <ol class="path" id="graph-path"></ol>
-        <details class="mates-panel" id="graph-mates-panel">
-          <summary id="graph-mates-title">Напарники</summary>
-          <div class="table-wrap"><table class="mini" id="graph-mates"></table></div>
-        </details>
-      </div>
-    </section>
+        <div class="races-grid" id="home-races"></div>
+      </section>
 
-    <section class="method" id="method" aria-labelledby="method-title">
-      <div class="sec-head">
-        <h2 id="method-title" data-en="How the score is built">Как строится балл</h2>
-        <button type="button" class="link-btn" id="method-toggle" aria-expanded="false" aria-controls="method-body"
-          data-en="Full methodology and sources">Полная методика и источники</button>
-      </div>
-      <div class="method-cards" id="method-cards"></div>
-      <div class="method-body" id="method-body" hidden></div>
-    </section>
+      <!-- Карточки-ссылки на все разделы сайта (js/home/sections.js) -->
+      <section class="home-sections-card" aria-labelledby="home-sections-title">
+        <div class="sec-head">
+          <h2 id="home-sections-title" data-en="Sections">Разделы</h2>
+        </div>
+        <div class="home-sections" id="home-sections"></div>
+      </section>
+    </main>
 
     <footer id="footer"></footer>
   </div>
 
-  <!-- Телефон: закреплённая строка с выбранным пилотом и затемнение под нижними листами -->
-  <div class="mobile-bar" id="mobile-bar" hidden></div>
-  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
-
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-  <script src="data/data.js?v=26"></script>
-  <script src="race.js?v=7"></script>
-  <script src="app.js?v=47"></script>
+  <!-- Только общая часть данных и часть текущего сезона: без ECharts, графа, F1.5 и методики -->
+  <script src="data/core.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/core/blocks.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/nav.js"></script>
+  <script src="js/core/page.js"></script>
+  <script src="js/engine/weights.js"></script>
+  <script src="js/engine/scope.js"></script>
+  <script src="js/engine/f15.js"></script>
+  <script src="js/race/common.js"></script>
+  <script src="js/home/common.js"></script>
+  <script src="js/home/last.js"></script>
+  <script src="js/home/board.js"></script>
+  <script src="js/home/sections.js"></script>
+  <script src="js/home/page.js"></script>
 </body>
 </html>

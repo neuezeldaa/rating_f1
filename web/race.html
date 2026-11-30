@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru" data-page="races">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title data-en="Races — F1 Driver Rating">Гонки — Рейтинг пилотов F1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/sections.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/race.css">
+  <script src="js/core/errors.js"></script>
+</head>
+<body>
+  <div class="page">
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <header class="top" id="top"></header>
+
+    <main class="page-main">
+      <h1 data-en="Races">Гонки</h1>
+      <!-- Список сезонов для плиток и адрес (#<сезон>) собирает js/race/page.js -->
+      <div class="races-season" id="races-season-row">
+        <label class="hint" for="races-season" data-en="Season">Сезон</label>
+        <select id="races-season" aria-label="Сезон" data-en-aria="Season"></select>
+      </div>
+
+      <!-- Плитки этапов сезона: собирает js/race/view.js (F1.race.season) -->
+      <section class="races-card" id="races-card" aria-labelledby="races-title" hidden></section>
+
+      <!-- Разбор гонки: отдельный вид по адресу #<сезон>/<этап>[/<пилот>] (собирает js/race/) -->
+      <section class="race-view" id="race-view" aria-live="polite" hidden></section>
+    </main>
+
+    <footer id="footer"></footer>
+  </div>
+
+  <!-- Части, из которых модули считают при загрузке (f15 → F15), — до кода страницы -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="data/core.js"></script>
+  <script src="data/f15.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/nav.js"></script>
+  <script src="js/core/page.js"></script>
+  <script src="js/engine/weights.js"></script>
+  <script src="js/engine/scope.js"></script>
+  <script src="js/engine/f15.js"></script>
+  <script src="js/race/common.js"></script>
+  <script src="js/race/header.js"></script>
+  <script src="js/race/summary.js"></script>
+  <script src="js/race/laps.js"></script>
+  <script src="js/race/places.js"></script>
+  <script src="js/race/impact.js"></script>
+  <script src="js/race/odds.js"></script>
+  <script src="js/race/spectacle.js"></script>
+  <script src="js/race/method.js"></script>
+  <script src="js/race/view.js"></script>
+  <script src="js/race/page.js"></script>
+</body>
+</html>

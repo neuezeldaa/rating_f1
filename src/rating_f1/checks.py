@@ -28,6 +28,11 @@ MAX_DATA_AGE_DAYS = 200     # последняя гонка не старше (�
 # Файл сезона грузится на странице только при открытии разбора гонки, но всё же должен оставаться
 # лёгким: 400 КБ — с запасом над нынешними файлами (см. отчёт пайплайна).
 MAX_RACE_FILE_KB = 400
+# Части данных сайта подключаются по одной: самая большая — season/all с пересчётами вилок
+# (около 870 КБ), поэтому 1200 КБ — с запасом; больше значит, что в часть попало лишнее.
+MAX_PART_KB = 1200
+# Ключи контракта данных сайта: из них собрана вся сводка data.js и части web/data/<часть>.js.
+CONTRACT_KEYS = ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_round", "f15", "races")
 # Шансы на титул упакованы с округлением до 4 знаков: на 20 участников это до 0,001.
 ODDS_TOL = 0.001
 # Тождество разложения позиции проверяем с запасом на округление элементов разложения.
@@ -263,6 +268,78 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
     return out
 
 
+def read_part_file(path: Path) -> dict:
+    """Прочитать файл части web/data/<часть>.js: снять обёртку window.F1_PARTS[...] и вернуть JSON."""
+    text = Path(path).read_text(encoding="utf-8")
+    match = re.search(r'window\.F1_PARTS\[[^\]]*\]\s*=\s*(\{.*\})\s*;', text, re.S)
+    if match is None:
+        raise ValueError(f"{path}: нет обёртки window.F1_PARTS[...] = {{…}};")
+    return json.loads(match.group(1))
+
+
+def parts_problems(meta: dict, folder: Path, contract: dict | None = None) -> list[str]:
+    """Части данных сайта: читаются, полный набор на месте, слияние совпадает с JSON-контрактом.
+
+    Страница подключает только нужные части и сливает их на один уровень, поэтому проверяем, что
+    есть core и season/<охват> для каждого охвата из meta.scopes, что из частей собирается ровно
+    payload из JSON-файлов (ни ключ, ни охват не потерян и не лишний) и что ни одна часть не больше
+    MAX_PART_KB. contract — уже загруженный payload; без него JSON-файлы читаются из folder.
+    """
+    out = []
+    folder = Path(folder)
+    if contract is None:
+        contract = {}
+        for key in CONTRACT_KEYS:
+            path = folder / f"{key}.json"
+            if path.exists():
+                contract[key] = json.loads(path.read_text(encoding="utf-8"))
+
+    # Обязательные части — core и охват каждого сезона; alltime, graph и f15 читаем, если есть.
+    names = ["core"] + [f"season/{key}" for key in (meta.get("scopes") or [])]
+    season_dir = folder / "season"
+    if season_dir.is_dir():
+        for path in season_dir.glob("*.js"):
+            name = f"season/{path.stem}"
+            if name not in names:
+                names.append(name)                    # устаревшая часть — тоже в проверку
+    for name in ("alltime", "graph", "f15"):
+        if (folder / f"{name}.js").exists():
+            names.append(name)
+
+    parts = {}
+    for name in names:
+        path = folder / f"{name}.js"
+        if not path.exists():
+            lost = " (потерян охват)" if name.startswith("season/") else ""
+            out.append(f"части: нет файла {name}.js{lost}")
+            continue
+        size_kb = path.stat().st_size / 1024
+        if size_kb > MAX_PART_KB:
+            out.append(f"части {name}: файл {size_kb:.0f} КБ больше {MAX_PART_KB} КБ")
+        try:
+            parts[name] = read_part_file(path)
+        except (ValueError, json.JSONDecodeError) as exc:
+            out.append(f"части {name}: файл не читается ({exc})")
+
+    merged = {}
+    for name, part in parts.items():
+        for key, value in part.items():
+            if not isinstance(value, dict):
+                out.append(f"части {name}: «{key}» — не словарь")
+                continue
+            merged.setdefault(key, {}).update(value)
+    for key in sorted(set(merged) | set(contract)):
+        if merged.get(key) == contract.get(key):
+            continue
+        if key not in contract:
+            out.append(f"части: лишний ключ «{key}»")
+        elif key not in merged:
+            out.append(f"части: потерян ключ «{key}»")
+        else:
+            out.append(f"части: ключ «{key}» расходится с {key}.json")
+    return out
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -278,6 +355,8 @@ def main() -> None:
         found += f15_problems(_load("f15.json"), scopes)
     if (WEB_DATA / "races.json").exists():
         found += races_problems(meta, _load("races.json"), WEB_DATA / "races")
+    if (WEB_DATA / "core.js").exists():
+        found += parts_problems(meta, WEB_DATA)
     if found:
         print("Проверки перед публикацией НЕ пройдены:")
         for p in found:

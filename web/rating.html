@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru" data-page="rating">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title data-en="F1 Driver Rating — seasons and all time">Рейтинг пилотов F1 — сезоны и все времена</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/rating.css">
+  <link rel="stylesheet" href="css/sections.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <script src="js/core/errors.js"></script>
+</head>
+<body>
+  <div class="page">
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <header class="top" id="top"></header>
+
+    <main class="page-main rating-main">
+      <h1 data-en="Rating by season and all time">Рейтинг по сезонам и за все времена</h1>
+      <!-- Охват: «Все времена», весь период, сезон (собирает js/rating/header.js) -->
+      <div class="scope-row">
+        <div class="seg scope-seg" id="scope-seg" role="group" aria-label="Охват" data-en-aria="Scope"></div>
+        <span class="top-meta" id="subtitle"></span>
+      </div>
+
+      <!-- На телефоне: готовые наборы весов одной прокручиваемой строкой -->
+      <div class="chips" id="preset-chips" role="group" aria-label="Готовые наборы весов" data-en-aria="Weight presets"></div>
+
+      <div class="shell" id="shell">
+        <!-- Веса: слева на большом экране, сворачиваемая панель на планшете, нижний лист на телефоне -->
+        <aside class="rail rail-left sheet" id="weights" aria-labelledby="weights-title">
+          <button type="button" class="sheet-close" data-sheet-close aria-label="Закрыть" data-en-aria="Close">×</button>
+          <details class="rail-panel" id="weights-panel" open>
+            <summary>
+              <span class="rail-title" id="weights-title" data-en="What makes the best driver?">Что делает пилота лучшим?</span>
+              <span class="rail-summary" id="weights-summary"></span>
+            </summary>
+            <p class="hint" id="weights-hint"></p>
+            <div class="seg seg-fill" id="weight-tabs" role="tablist" aria-label="Веса групп" data-en-aria="Group weights"></div>
+            <div class="preset-list" id="presets" role="tabpanel"></div>
+            <div class="slider-list" id="sliders" role="tabpanel" hidden></div>
+            <div class="fixed-weights" id="fixed-weights" hidden></div>
+          </details>
+        </aside>
+
+        <div class="center" id="center">
+          <div class="center-head">
+            <h2 id="ranking-title">Общий рейтинг</h2>
+            <span class="legend-line" id="ranking-legend"></span>
+          </div>
+          <div class="rank" id="ranking" role="table" aria-labelledby="ranking-title">
+            <div class="rank-head" id="ranking-head" role="row"></div>
+            <div class="rank-body" id="ranking-body" role="rowgroup"></div>
+          </div>
+          <div class="rank-foot">
+            <div class="table-more" id="table-more"></div>
+            <div class="heat-legend" id="heat-legend"></div>
+          </div>
+          <p class="season-note" id="scope-note"></p>
+        </div>
+
+        <aside class="rail rail-right driver sheet" id="driver" aria-live="polite"></aside>
+      </div>
+
+      <!-- Телефон: закреплённая строка с выбранным пилотом и затемнение под нижними листами -->
+      <div class="mobile-bar" id="mobile-bar" hidden></div>
+      <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+    </main>
+
+    <footer id="footer"></footer>
+  </div>
+
+  <!-- Части, из которых модули считают при загрузке (alltime → HAS_EVER, graph → gNodes), — до кода страницы -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="data/core.js"></script>
+  <script src="data/alltime.js"></script>
+  <script src="data/graph.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/core/blocks.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/nav.js"></script>
+  <script src="js/core/page.js"></script>
+  <script src="js/engine/weights.js"></script>
+  <script src="js/engine/scope.js"></script>
+  <script src="js/engine/graph.js"></script>
+  <script src="js/rating/url.js"></script>
+  <script src="js/rating/header.js"></script>
+  <script src="js/rating/weights-ui.js"></script>
+  <script src="js/rating/table.js"></script>
+  <script src="js/rating/card-more.js"></script>
+  <script src="js/rating/compare.js"></script>
+  <script src="js/rating/card.js"></script>
+  <script src="js/rating/mobile.js"></script>
+  <script src="js/rating/charts.js"></script>
+  <script src="js/rating/page.js"></script>
+</body>
+</html>

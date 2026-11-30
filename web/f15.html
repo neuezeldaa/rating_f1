@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru" data-page="f15">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title data-en="F1.5 — F1 Driver Rating">F1.5 — Рейтинг пилотов F1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/sections.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <script src="js/core/errors.js"></script>
+</head>
+<body>
+  <div class="page">
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <header class="top" id="top"></header>
+
+    <main class="page-main">
+      <h1 data-en="F1.5">F1.5</h1>
+      <!-- Список сезонов и адрес (#<сезон>) собирает js/f15/page.js -->
+      <div class="f15-season">
+        <label class="hint" for="f15-season" data-en="Season">Сезон</label>
+        <select id="f15-season" aria-label="Сезон" data-en-aria="Season"></select>
+      </div>
+
+      <section class="f15-card" id="f15" aria-labelledby="f15-title" hidden>
+        <div class="sec-head">
+          <h2 id="f15-title" data-en="F1.5: the championship without the top teams">F1.5: чемпионат без топ-команд</h2>
+          <button type="button" class="link-btn" id="f15-reset" data-en="Back to the rule" hidden>Вернуть как по правилу</button>
+        </div>
+        <p class="hint" id="f15-hint"></p>
+        <div class="f15-teams" id="f15-teams" role="group" aria-label="Команды: нажмите, чтобы исключить или вернуть"
+          data-en-aria="Teams: press to exclude or bring back"></div>
+        <p class="hint f15-rule" id="f15-rule"></p>
+        <div class="f15-tables">
+          <div class="table-wrap"><table id="f15-drivers"></table></div>
+          <div class="table-wrap"><table id="f15-cons"></table></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="footer"></footer>
+  </div>
+
+  <!-- Части, из которых модули считают при загрузке (f15 → F15, seasons), — до кода страницы -->
+  <script src="data/core.js"></script>
+  <script src="data/f15.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/nav.js"></script>
+  <script src="js/core/page.js"></script>
+  <script src="js/engine/weights.js"></script>
+  <script src="js/engine/f15.js"></script>
+  <script src="js/f15/view.js"></script>
+  <script src="js/f15/page.js"></script>
+</body>
+</html>

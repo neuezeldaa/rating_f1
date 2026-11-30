@@ -1,0 +1,321 @@
+/* Разбор гонки и плитки «Гонки сезона»; подключают race.html и главная. */
+
+/* ---------- разбор гонки: шапка, итоги, герои, факты ---------- */
+.race-view {
+  border-top: 1px solid var(--line);
+  padding: 24px 32px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.race-head { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.race-back { font-size: 13px; color: var(--accent-soft); text-decoration: none; align-self: flex-start; }
+.race-back:hover { color: #9cc0f2; }
+.race-title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; min-width: 0; }
+.race-title { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.race-meta { font-size: 13px; color: var(--muted); }
+.race-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.race-select {
+  max-width: 100%; min-width: 0; font-size: 13px; background: var(--control); color: var(--text-1);
+  border: 1px solid var(--line-3); border-radius: 8px; padding: 7px 10px;
+}
+.race-select.race-round { flex: 1 1 220px; }
+.race-step {
+  width: 34px; height: 34px; flex: none; border-radius: 8px; border: 1px solid var(--line-3);
+  background: var(--control); color: var(--text-2); font-size: 17px; line-height: 1;
+}
+.race-step:hover:not(:disabled) { background: var(--control-active); color: var(--text-1); }
+.race-step:disabled { opacity: 0.4; cursor: default; }
+.race-medals { display: flex; flex-wrap: wrap; gap: 6px; }
+.race-medal, .races-medal {
+  font-size: 12px; color: var(--text-2); background: var(--surface);
+  border: 1px solid var(--line-3); border-radius: 999px; padding: 2px 9px;
+}
+.race-loading, .race-message { font-size: 14px; color: var(--muted); padding: 4px 0; }
+
+.race-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.race-card {
+  background: var(--surface); border-radius: 10px; padding: 16px 18px;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0;
+}
+.race-card h3 { font-size: 14px; font-weight: 600; }
+.race-card .sec-head { gap: 4px 16px; }
+
+/* итоги: таблица прокручивается внутри своей обёртки, а не тянет страницу */
+.race-table-wrap { overflow-x: auto; margin: 0 -2px; }
+.race-table { width: 100%; min-width: 360px; border-collapse: collapse; }
+.race-table th { padding: 6px 6px 8px; border-bottom: 1px solid var(--line-3); }
+.race-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.race-table tr:last-child td { border-bottom: 0; }
+.race-th-pos { text-align: right; width: 52px; }
+.race-th-score { width: 128px; }
+.race-row { cursor: pointer; transition: background-color 0.15s; }
+.race-row:hover td { background: var(--row-hover); }
+.race-row.selected td { background: var(--row-selected); }
+.race-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.race-pos { text-align: right; white-space: nowrap; }
+.race-pos-num { font: 500 15px var(--mono); color: var(--text-3); }
+.race-pos-dnf { font-size: 12px; color: var(--muted); }
+.race-drv { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.race-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-why { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.race-score-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.race-val { font: 600 14px var(--mono); }
+.race-score-sub { font-size: 10px; color: var(--muted); }
+.race-score-cell .meter { margin-top: 5px; }
+.race-expand td { background: var(--canvas); padding: 10px 12px 14px; border-bottom: 1px solid var(--line); }
+.race-groups { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+
+/* герои гонки */
+.race-heroes-card { gap: 14px; }
+.race-hero { display: flex; flex-direction: column; gap: 2px; }
+.race-hero-role {
+  font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.race-hero-name { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.race-hero-why { font-size: 13px; line-height: 1.45; color: var(--text-3); text-wrap: pretty; }
+
+/* факты гонки */
+.race-facts { display: flex; flex-direction: column; }
+.race-fact {
+  display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
+  border-bottom: 1px solid var(--line); font-size: 13px;
+}
+.race-fact:last-child { border-bottom: 0; }
+.race-fact-label { color: var(--text-3); }
+.race-fact-value { font-family: var(--mono); text-align: right; min-width: 0; }
+
+/* ход гонки: график по кругам, ожидание и факт, разложение места, зрелищность */
+.race-progress-block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.race-progress-grid .race-laps, .race-progress-grid .race-wf-card { grid-column: 1 / -1; }
+.race-laps { gap: 10px; }
+.race-laps-tabs { align-self: flex-start; }
+.race-laps .race-laps-chart { width: 100%; height: 320px; min-width: 0; }
+.race-laps-note { color: var(--text-3); }
+
+/* ожидание и факт: три отметки на общей оси мест */
+.race-ev { gap: 10px; }
+.race-ev-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--muted); }
+.race-ev-key-item { display: inline-flex; align-items: center; gap: 5px; }
+.race-ev-dot { width: 8px; height: 8px; display: inline-block; flex: none; }
+.race-ev-dot.start { background: var(--muted); border-radius: 1px; }
+.race-ev-dot.exp { border: 1.5px solid var(--accent-soft); border-radius: 50%; }
+.race-ev-dot.finish { background: var(--text-2); border-radius: 50%; }
+.race-ev-dot.dnf { border: 1.5px solid var(--negative); border-radius: 1px; transform: rotate(45deg); }
+/* прокрутка внутри карточки: много пилотов и узкий телефон не тянут страницу */
+.race-ev-scroll { max-height: 460px; overflow: auto; margin: 0 -2px; }
+.race-ev-table { display: flex; flex-direction: column; min-width: 360px; }
+.race-ev-head, .race-ev-row {
+  display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 10px; align-items: center;
+}
+.race-ev-head {
+  position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 2px 0 5px;
+  font: 10px var(--mono); color: var(--muted);
+}
+.race-ev-head-scale { display: flex; justify-content: space-between; padding: 0 1px; }
+.race-ev-row { padding: 2px 0; border-bottom: 1px solid var(--line); }
+.race-ev-row:last-child { border-bottom: 0; }
+.race-ev-row.selected { background: var(--row-selected); }
+.race-ev-name .race-name { font-size: 12px; }
+.race-ev-track { position: relative; height: 30px; }
+.race-ev-mark { position: absolute; transform: translateX(-50%); }
+.race-ev-mark.start { top: 2px; width: 6px; height: 6px; border-radius: 1px; background: var(--muted); }
+.race-ev-mark.exp {
+  top: 10px; width: 8px; height: 8px; border-radius: 50%;
+  border: 1.5px solid var(--accent-soft); background: transparent;
+}
+.race-ev-mark.finish { top: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--text-2); }
+.race-ev-mark.dnf {
+  top: 20px; width: 9px; height: 9px; border-radius: 1px; background: transparent;
+  border: 1.5px solid var(--negative); transform: translateX(-50%) rotate(45deg);
+}
+.race-ev-move {
+  position: absolute; top: 19px; height: 2px; border-radius: 1px; background: var(--axis); opacity: 0.8;
+}
+
+/* разложение места: столбики от нуля и таблица всех пилотов */
+.race-wf-card { gap: 10px; }
+.race-wf-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.race-wf-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.race-wf-head .race-name { font-size: 15px; }
+.race-wf-rows { display: flex; flex-direction: column; gap: 5px; max-width: 640px; }
+.race-wf-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 180px 46px; align-items: center;
+  gap: 8px; font-size: 12px; color: var(--text-3);
+}
+.race-wf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-wf-track { position: relative; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.race-wf-track::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+.race-wf-bar { position: absolute; top: 0; bottom: 0; }
+.race-wf-bar.pos { background: var(--up); }
+.race-wf-bar.neg { background: var(--negative); }
+.race-wf-val { text-align: right; font: 12px var(--mono); color: var(--muted); }
+.race-wf-val.up, .race-wf-table td.up { color: var(--up); }
+.race-wf-val.down, .race-wf-table td.down { color: var(--negative); }
+.race-wf-total { font-size: 13px; color: var(--text-1); }
+.race-wf-table { min-width: 620px; }
+.race-wf-table th, .race-wf-table td { padding: 4px 5px; font-size: 11px; }
+.race-wf-table td:first-child { min-width: 132px; }
+.race-wf-table .race-wf-name .race-name { font-size: 12px; }
+.race-wf-table tr.selected td { background: var(--row-selected); }
+.race-wf-table td.dnf { color: var(--muted); }
+
+/* оценка гонки: индекс, перцентили признаков и правила медалей */
+.race-spec-card { gap: 8px; }
+.race-spec-top { display: flex; align-items: baseline; gap: 6px; }
+.race-spec-value { font: 600 28px var(--mono); letter-spacing: -0.02em; }
+.race-spec-of { font-size: 12px; color: var(--muted); }
+.race-spec-facts { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.4; color: var(--text-3); }
+.race-pct-rows { display: flex; flex-direction: column; gap: 5px; }
+.race-pct-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 120px 44px; align-items: center;
+  gap: 8px; font-size: 11px; color: var(--text-3);
+}
+.race-pct-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-pct-track { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.race-pct-track > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--bar); }
+.race-pct-val { text-align: right; font: 11px var(--mono); color: var(--text-2); }
+.race-spec-sig { color: var(--text-3); }
+.race-spec-note { font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.race-medal-list { display: flex; flex-direction: column; gap: 4px; }
+.race-medal-rule {
+  display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--text-3);
+}
+.race-medal-rule .race-medal { flex: none; }
+
+/* влияние гонки: рейтинг, зачёт, F1.5, шансы на титул */
+.race-impact-block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.race-section-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.race-impact-rating, .race-champ, .race-f15 { gap: 10px; }
+.race-subhead {
+  margin-top: 4px; font: 600 13px var(--sans); color: var(--text-2);
+}
+.race-decided { font-size: 13px; line-height: 1.4; color: var(--text-1); }
+.race-leader { font-size: 12px; line-height: 1.4; color: var(--text-3); }
+.race-moves, .race-more-list { display: flex; flex-direction: column; }
+.race-move {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+  gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line);
+}
+.race-move:last-child { border-bottom: 0; }
+.race-move .race-name { font-size: 13px; }
+.race-move-scores { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.race-move-after { color: var(--text-1); }
+.race-move-arrow { color: var(--tick); }
+.race-delta {
+  min-width: 56px; text-align: right; white-space: nowrap;
+  font: 600 12px var(--mono); color: var(--muted);
+}
+.race-delta.up { color: var(--up); }
+.race-delta.down { color: var(--negative); }
+.race-delta.flat { color: var(--muted); }
+.race-moves > .link-btn, .race-more-list + .link-btn { align-self: flex-start; margin-top: 4px; }
+.race-champ-table, .race-f15-table { min-width: 300px; }
+.race-f15-block { display: flex; flex-direction: column; gap: 6px; }
+
+/* шансы на титул: полосы «до → после», график и проверки модели */
+.race-odds { grid-column: 1 / -1; gap: 10px; }
+.race-odds-tabs { align-self: flex-start; }
+.race-odds-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.race-odds-sig { color: var(--text-3); }
+.race-odds-list { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.race-odds-item { display: flex; flex-direction: column; gap: 4px; }
+.race-odds-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.race-odds-head .race-name { font-size: 13px; }
+.race-odds-pcts { font: 500 12px var(--mono); color: var(--text-2); white-space: nowrap; }
+.race-odds-pair { display: flex; flex-direction: column; gap: 3px; }
+.race-odds-line {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px;
+  font-size: 10px; color: var(--muted);
+}
+.race-odds-track { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.race-odds-track > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.race-odds-track > span.before { background: var(--axis); opacity: 0.55; }
+.race-chart { width: 100%; height: 300px; min-width: 0; }
+.race-checks { font-size: 12px; line-height: 1.45; color: var(--muted); }
+.race-checks summary { cursor: pointer; color: var(--text-3); }
+.race-checks summary:hover { color: var(--text-2); }
+.race-checks-table { min-width: 0; margin-top: 6px; }
+.race-checks-table th, .race-checks-table td { padding: 3px 6px; font-size: 11px; }
+
+/* «Как считается»: свёрнутый блок в конце разбора */
+.race-method { gap: 0; }
+.race-method-details > summary {
+  cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-1);
+  list-style: none; display: flex; align-items: center;
+}
+.race-method-details > summary::-webkit-details-marker { display: none; }
+.race-method-details > summary::after { content: " ↓"; color: var(--muted); font-weight: 400; }
+.race-method-details[open] > summary::after { content: " ↑"; }
+.race-method-details > summary:hover { color: var(--accent-soft); }
+.race-method-body { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; min-width: 0; }
+.race-method-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.race-method-title { margin-top: 0; }
+.race-method-text { font-size: 13px; line-height: 1.5; color: var(--text-3); text-wrap: pretty; }
+.race-method-list { margin: 0; padding-left: 18px; }
+.race-method-list li { margin: 4px 0; font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.race-method .race-medal-list { gap: 6px; }
+.race-method .race-medal-rule { flex-wrap: wrap; }
+.race-method .race-checks-table { margin-top: 0; }
+
+/* «Гонки сезона»: плитки этапов под рейтингом */
+/* на отдельной странице (race.html) сезон для плиток выбирается списком над карточкой */
+.races-season { display: flex; align-items: center; gap: 8px; }
+.races-season select {
+  font-size: 13px; background: var(--control); color: var(--text-1);
+  border: 1px solid var(--line-3); border-radius: 8px; padding: 5px 10px;
+}
+.races-card { border-top: 1px solid var(--line); padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 14px; }
+.race-card, .races-card { min-width: 0; }
+.races-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.races-tile {
+  display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; text-align: left;
+  font: inherit; color: var(--text-1); background: var(--surface); border: 1px solid var(--line-2);
+  border-radius: 10px; cursor: pointer; min-width: 0; transition: background-color 0.15s, border-color 0.15s;
+}
+.races-tile:hover { background: var(--row-hover); border-color: var(--line-4); }
+.races-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.races-round { font: 500 11px var(--mono); color: var(--muted); flex: none; }
+.races-gp { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.races-winner { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.races-spec { display: flex; align-items: center; gap: 8px; }
+.races-spec-val { font: 500 12px var(--mono); color: var(--text-2); min-width: 30px; text-align: right; }
+.races-bar { position: relative; flex: 1 1 auto; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.races-bar > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bar); border-radius: 3px; }
+.races-medals { display: flex; flex-wrap: wrap; gap: 4px; }
+.races-medal { font-size: 11px; color: var(--muted); padding: 0 7px; background: none; }
+
+/* две колонки карточек на широком экране; таблица итогов — во всю ширину */
+@media (min-width: 900px) {
+  .race-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .race-results { grid-column: 1 / -1; }
+}
+@media (max-width: 899px) {
+  .race-view { padding: 20px 20px 28px; }
+  .races-card { padding: 24px 20px 28px; }
+}
+@media (max-width: 639px) {
+  .race-view { padding: 16px 12px 24px; }
+  .race-title { font-size: 20px; }
+  .race-card { padding: 14px 12px; }
+  .race-select { flex: 1 1 100%; }
+  /* оценка в итогах: подпись «из 100» не переносится, ячейка уже */
+  .race-th-score { width: 92px; }
+  .race-score-sub { display: none; }
+  .races-card { padding: 20px 16px 24px; }
+  .races-grid { grid-template-columns: minmax(0, 1fr); }
+  .race-fact { font-size: 12px; }
+  .race-move { grid-template-columns: minmax(0, 1fr) auto; }
+  .race-move-scores { grid-column: 1 / -1; grid-row: 2; font-size: 11px; }
+  .race-delta { grid-column: 2; grid-row: 1; }
+  .race-chart { height: 240px; }
+  .race-odds-pcts { font-size: 11px; }
+  .race-odds-line { grid-template-columns: 38px minmax(0, 1fr); }
+  /* ход гонки на телефоне: имя уже, шкалы короче, график ниже */
+  .race-laps .race-laps-chart { height: 260px; }
+  .race-ev-head, .race-ev-row { grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+  .race-wf-row { grid-template-columns: minmax(0, 1fr) 110px 38px; }
+  .race-pct-row { grid-template-columns: minmax(0, 1fr) 84px 38px; }
+}
+
