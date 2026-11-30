@@ -2,7 +2,8 @@
 
 Порядок — дешёвые проверки всегда, дорогие — пока проходят предыдущие:
 1. Границы диффа: изменены только разрешённые задачей файлы, защищённые не тронуты, существующие
-   тесты — только с разрешения задачи (новые тесты в tests/ можно всегда).
+   тесты — только с разрешения задачи (новые тесты в tests/ можно всегда, в том числе дописанные
+   в существующий файл, если прежние строки, кроме импортов, не тронуты).
 2. Секреты: в добавленных строках нет ключей, в том числе самого ключа исполнителя.
 3. Импорт: rating_f1 берётся из этой рабочей копии. Пакет стоит в окружении как editable, и без
    проверки тесты молча гоняли бы код main, а пайплайн писал бы в данные main.
@@ -33,6 +34,9 @@ PIPELINE = ["-I", "-m", "rating_f1.pipeline", "--offline", "--no-backtest", "--n
 TIMEOUT_TESTS_MIN = 20
 # Файлы сайта с номером версии в index.html: без нового номера браузеры возьмут старую копию из кэша.
 VERSIONED = ("app.js", "race.js", "style.css")
+# Строка импорта (или её продолжение в скобках: одно имя на строке) — её правка в файле тестов
+# не считается изменением существующих тестов.
+IMPORT_LINE = re.compile(r"^\s*(from\s+\S+\s+import\b|import\s|[A-Za-z_]\w*(\s+as\s+\w+)?,?\s*\)?\s*$|\)\s*$)")
 TIMEOUT_PIPELINE_MIN = 45
 
 
@@ -71,7 +75,19 @@ def _match(path: str, patterns) -> bool:
     return any(fnmatch.fnmatchcase(path, pat) for pat in patterns)
 
 
-def check_scope(task: dict, rows: list) -> Step:
+def _only_appended(wt: Path, base: str, path: str) -> bool:
+    """Файл тестов только дополнен: из прежних строк убраны разве что пустые и импорты.
+
+    Новые тесты удобно дописывать в файл того же модуля; при этом обычно расширяется и строка
+    импорта. Это не правка существующих тестов, а любая другая удалённая или изменённая строка —
+    правка (в R2 серии «Анализ гонки» ворота отклонили ровно такой дописанный файл).
+    """
+    removed = [line[1:] for line in _git(wt, "diff", base, "--", path).splitlines()
+               if line.startswith("-") and not line.startswith("---")]
+    return all(not line.strip() or IMPORT_LINE.match(line) for line in removed)
+
+
+def check_scope(task: dict, rows: list, wt: Path | None = None, base: str | None = None) -> Step:
     allowed = list(task.get("allowed") or [])
     if not rows:
         return Step("Границы диффа", False, "изменений нет")
@@ -81,7 +97,8 @@ def check_scope(task: dict, rows: list) -> Step:
         if _match(path, PROTECTED) and not named:
             problems.append(f"{path}: защищённый файл")
         elif path.startswith("tests/"):
-            if status != "A" and not task.get("tests_modify"):
+            appended = status == "M" and wt is not None and base is not None and _only_appended(wt, base, path)
+            if status != "A" and not appended and not task.get("tests_modify"):
                 problems.append(f"{path}: существующий тест изменён без разрешения задачи")
         elif allowed and not named:
             problems.append(f"{path}: нет в списке «Можно менять»")
@@ -157,7 +174,7 @@ def run_all(task: dict, wt: Path, base: str, run_dir: Path, py: Path, baseline: 
             key: str | None = None) -> dict:
     """Все проверки по порядку; итог пишется в run_dir/gates.json и gates.md."""
     rows = changed_files(wt, base)
-    steps = [check_scope(task, rows), check_secrets(wt, base, key), check_import(py, wt)]
+    steps = [check_scope(task, rows, wt, base), check_secrets(wt, base, key), check_import(py, wt)]
     web = check_web(wt, base, rows)
     if web:
         steps.append(web)
