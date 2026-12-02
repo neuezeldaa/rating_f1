@@ -39,6 +39,7 @@ from .ingest.wiki import FILE_PAGES, IMAGE_HOSTS
 from .intervals import encode
 from .race_analysis import (CHARGE_GRID_POS, CLOSE_GAP_S, PHOTO_GAP_S, RACE_GROUPS,
                             SPECTACLE_FEATURES, SPECTACLE_PCT, TURNING_PCT, lap_times)
+from .race_expect import EXPECT_COLS
 from .title_odds import K0 as TITLE_K0
 from .title_odds import SIMS as TITLE_SIMS
 
@@ -47,6 +48,8 @@ STAT_COLS = ["points", "wins", "podiums", "top10", "poles", "fastest_laps", "gra
              "penalties_other", "finished", "overtakes_total", "standouts"]
 WIKI_LINK = ("https://ru.wikipedia.org/", "https://en.wikipedia.org/")
 # Столбцы строки гонки в файле сезона — общие для всех гонок; порядок читает site/race.js.
+# Ожидание места из race_expect (EXPECT_COLS) дописывается в конец: старые файлы без него
+# читаются, а страница находит поля по списку cols.
 RACE_COLS = ["driver", "team", "grid", "finish", "category", "detail", "points", "base_points",
              "exp_pos", "exp_points", "points_above_car", "quali_pos", "quali_gap", "pace_gap",
              "lap1_gain", "passes_made", "passes_lost", "pit_stops", "penalty_s", "mate_quali",
@@ -234,15 +237,44 @@ def _driver_index(value, index_map: dict):
     return index_map.get(value)
 
 
+def _podium(finished: pd.DataFrame) -> list:
+    """Подиум гонки по местам финиша: [1-й, 2-й, 3-й], недостающие места — None.
+
+    Берём именно места, а не первые три строки протокола: тогда пропуск (дисквалификация)
+    остаётся null, а второй и третий не сдвигаются на чужие места.
+    """
+    podium = [None, None, None]
+    for place in (1, 2, 3):
+        done = finished[finished["finish_pos"] == place]
+        if not done.empty:
+            podium[place - 1] = done.iloc[0]["driver_id"]
+    return podium
+
+
+def _index_entry(rnd: int, finished: pd.DataFrame, spectacle, significance, medals,
+                 date_value) -> list:
+    """Строка указателя гонок: [этап, победитель, зрелищность, значимость, медали, подиум, дата]."""
+    winner = finished[finished["finish_pos"] == 1]["driver_id"]
+    if isinstance(date_value, pd.Timestamp):
+        date_text = date_value.strftime("%Y-%m-%d")
+    else:
+        date_text = None if pd.isna(date_value) else str(date_value)[:10]
+    return [int(rnd), None if winner.empty else winner.iloc[0], spectacle, significance, medals,
+            _podium(finished), date_text]
+
+
 def export_races(data: dict) -> dict:
     """Файлы сезонов web/data/races/<сезон>.js и указатель гонок для races.json и части core.
 
     data — заранее посчитанные таблицы пайплайна: tables, results, records, marked, weather, wet,
     facts, spectacle, sig_drivers, sig_teams, medals, heroes, scores, waterfall, points,
-    odds_drivers, odds_teams, score_checks, backtest. Возвращает {"index": …для races.json и core.js,
-    "meta": …итоги проверок для meta.race_analysis}. Один файл на сезон с гонками: на странице
+    odds_drivers, odds_teams, score_checks, backtest, expect. Возвращает {"index": …для races.json
+    и core.js, "meta": …итоги проверок для meta.race_analysis (включая точность ожидания места)}.
+    Один файл на сезон с гонками: на странице
     сезон грузится отдельным тегом <script> (обычный файл, а не fetch: сайт открывают и с file://).
     Пилоты и команды заменены индексами в drivers/teams сезона, чтобы файл не раздувался именами.
+    Указатель гонки — [этап, победитель, зрелищность, значимость, медали, подиум, дата]: подиум
+    нужен для фотографий на сайте, дата — для подписи строки, а первые пять полей прежние.
     """
     tables = data["tables"]
     results, records, marked = data["results"], data["records"], data["marked"]
@@ -317,6 +349,7 @@ def export_races(data: dict) -> dict:
                     r["lap1_gain"], r["overtakes_made"], r["overtakes_lost"], r["pit_stops"],
                     r["time_penalty_s"], r.get("mate_quali"), r.get("mate_pace"), r.get("mate_finish"),
                     r.get("partial"), r.get("nocar"), r.get("score"),
+                    r.get("car_rank"), r.get("exp_car"), r.get("exp_finish"),
                 ])
                 groups.append([r.get(f"g_{group}") for group in RACE_GROUPS])
                 if wf is not None and driver in wf.index:
@@ -356,7 +389,6 @@ def export_races(data: dict) -> dict:
                              "precip_mm": None if wm is None else wm["precip_mm"]}
             info = races_meta.loc[key]
             fact = {c: v for c, v in fact_idx.loc[key].items() if c not in RACE_KEY}
-            winner = finished[finished["finish_pos"] == 1]["driver_id"]
             races_list.append({
                 "round": int(rnd), "name": info["race_name"], "date": info["date"],
                 "circuit": circuit_ids.get(key, info["circuit_id"]), "facts": fact, "spectacle": spec, "sig": sig,
@@ -367,11 +399,11 @@ def export_races(data: dict) -> dict:
                 "odds": {"drivers": _odds_rows(od, "driver_id", rnd, dmap),
                          "teams": _odds_rows(td, "constructor_id", rnd, tmap)},
             })
-            season_index.append([int(rnd), None if winner.empty else winner.iloc[0],
-                                 spec["index"], sig["drivers"], medal_list])
+            season_index.append(_index_entry(rnd, finished, spec["index"], sig["drivers"],
+                                             medal_list, info["date"]))
         index[str(season)] = season_index
         payload = {"season": season, "drivers": ids, "teams": teams, "groups": RACE_GROUPS,
-                   "cols": RACE_COLS, "races": races_list}
+                   "cols": RACE_COLS + EXPECT_COLS, "races": races_list}
         (race_dir / f"{season}.js").write_text(season_text(season, _clean(payload)), encoding="utf-8")
 
     keep = {f"{s}.js" for s in seasons}
@@ -391,6 +423,7 @@ def export_races(data: dict) -> dict:
         "k0": TITLE_K0, "sims": TITLE_SIMS, "close_gap_s": CLOSE_GAP_S,
         "medals": {"spectacle_pct": SPECTACLE_PCT, "turning_pct": TURNING_PCT,
                    "photo_gap_s": PHOTO_GAP_S, "charge_grid": CHARGE_GRID_POS},
+        "expectation": data.get("expect"),
     }
     return {"index": _clean(index), "meta": _clean(meta)}
 

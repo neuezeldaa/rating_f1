@@ -177,17 +177,67 @@ def f15_problems(data: dict, scopes: dict) -> list[str]:
     return out
 
 
+def _index_problems(key: str, rnd: int, drivers: list, winner: str | None, entry: list) -> list[str]:
+    """Подиум и дата строки указателя: три пилота сезона, первым победитель, дата ГГГГ-ММ-ДД.
+
+    Поля добавлены в конец строки, поэтому у старого указателя их нет — тогда проверять нечего.
+    """
+    out = []
+    podium = entry[5] if len(entry) > 5 else None
+    if podium is not None:
+        if not isinstance(podium, list) or len(podium) != 3:
+            out.append(f"разбор гонок {key}, этап {rnd}: подиум в указателе {podium!r} — "
+                       "нужен список из трёх пилотов")
+        else:
+            for driver in podium:
+                if driver is not None and driver not in drivers:
+                    out.append(f"разбор гонок {key}, этап {rnd}: в подиуме пилот {driver}, "
+                               "которого нет в файле")
+            if podium[0] != winner:
+                out.append(f"разбор гонок {key}, этап {rnd}: первый на подиуме {podium[0]}, "
+                           f"победитель {winner}")
+    if len(entry) > 6:
+        text = entry[6]
+        try:
+            if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+                raise ValueError(text)
+            date.fromisoformat(text)
+        except ValueError:
+            out.append(f"разбор гонок {key}, этап {rnd}: дата в указателе {text!r} — нужна ГГГГ-ММ-ДД")
+    return out
+
+
+def expectation_problems(meta: dict) -> list[str]:
+    """Ожидание места должно быть точнее «финиш = старт» и прежней оценки по уровню машины.
+
+    Страница обещает читателю, что ожидание по темпу машины и старту точнее простых ориентиров;
+    если средняя ошибка выросла, карточка «Ожидание и факт» говорила бы неправду. Проверяем только
+    при наличии сводки (у старых данных её нет — тогда проверять нечего).
+    """
+    errors = ((meta.get("race_analysis") or {}).get("expectation") or {}).get("error") or {}
+    finish = errors.get("finish")
+    if not all(_finite(errors.get(name)) for name in ("grid", "exp_pos", "finish")):
+        return []
+    out = []
+    for name, label in (("grid", "«финиш = старт»"), ("exp_pos", "прежней оценки по уровню машины")):
+        if finish >= errors[name]:
+            out.append(f"ожидание места {finish} не точнее {label} ({errors[name]})")
+    return out
+
+
 def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
     """Разбор гонок: файл каждого сезона, его размер, победитель, шкалы и шансы на титул.
 
     Проверяем то, что увидит страница: у каждого сезона из meta.scopes есть файл и запись в
     указателе; гонок в файле — сколько завершено в сезоне (одного этапа может не быть: гонка с
     меньше чем 10 стартовавшими не идёт в статистику, Гран-при США 2005); у победителя из
-    указателя finish = 1; score и индекс зрелищности в 0–100; шансы на титул до и после этапа
+    указателя finish = 1, у подиума — три пилота сезона и первым победитель, дата — ГГГГ-ММ-ДД;
+    score и индекс зрелищности в 0–100; шансы на титул до и после этапа
     дают в сумме 1 по пилотам и командам; разложение изменения позиции сходится у
-    классифицированных с полными данными. Файл сезона — не больше MAX_RACE_FILE_KB.
+    классифицированных с полными данными; ожидание места в пределах [1, число стартовавших]
+    и точнее простых ориентиров (expectation_problems). Файл сезона — не больше MAX_RACE_FILE_KB.
     """
-    out = []
+    out = expectation_problems(meta)
     season_races = meta.get("season_races") or {}
     folder = Path(folder)
     for key in sorted(k for k in (meta.get("scopes") or []) if k != "all"):
@@ -231,14 +281,25 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
                 entry = by_round.get(rnd)
                 if entry is None:
                     out.append(f"разбор гонок {key}, этап {rnd}: нет в указателе")
-                elif entry[1] != winner:
-                    out.append(f"разбор гонок {key}, этап {rnd}: в указателе победитель "
-                               f"{entry[1]}, в файле {winner}")
+                else:
+                    if entry[1] != winner:
+                        out.append(f"разбор гонок {key}, этап {rnd}: в указателе победитель "
+                                   f"{entry[1]}, в файле {winner}")
+                    out.extend(_index_problems(key, rnd, drivers, winner, entry))
             for r in rows:
                 score = r[pos["score"]] if pos.get("score") is not None else None
                 if score is not None and not (_finite(score) and 0 <= score <= 100):
                     out.append(f"разбор гонок {key}, этап {rnd}: score вне 0–100")
                     break
+            # Ожидание не может быть за пределами стартового поля: больше мест, чем машин на старте,
+            # в гонке нет. Проверяем только строки, где поля ожидания есть (старые файлы — без них).
+            exp_idx = [pos.get(name) for name in ("exp_car", "exp_finish")]
+            if all(i is not None for i in exp_idx):
+                starters = len(rows)
+                bad = any(v is not None and not (_finite(v) and 1 - 1e-6 <= v <= starters + 1e-6)
+                          for r in rows for v in (r[i] for i in exp_idx))
+                if bad:
+                    out.append(f"разбор гонок {key}, этап {rnd}: ожидание места вне 1–{starters}")
             spect = (race.get("spectacle") or {}).get("index")
             if spect is not None and not (_finite(spect) and 0 <= spect <= 100):
                 out.append(f"разбор гонок {key}, этап {rnd}: индекс зрелищности вне 0–100")

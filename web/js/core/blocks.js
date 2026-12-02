@@ -1,6 +1,6 @@
-/* Общие блоки карточки пилота: полосы групп и одна фраза о пилоте.
+/* Общие блоки карточки пилота: полосы групп, одна фраза о пилоте, фото и внешняя ссылка.
  * Зависят только от ядра (разметка, перевод, числа), поэтому живут в core и годятся
- * и для полной карточки рейтинга (js/rating/card.js), и для короткой карточки главной.
+ * и для полной карточки рейтинга (js/rating/card-more.js), и для короткой карточки главной.
  */
 (function (F1) {
   "use strict";
@@ -47,5 +47,36 @@
       `Strongest in ${a.n.toLowerCase()} and ${b.n.toLowerCase()}; weakest in ${c.n.toLowerCase()}. ${level}`);
   }
 
-  F1.core = Object.assign(F1.core || {}, { groupBars, summaryText });
+  function extLink(text, href) {
+    const a = el("a", null, text);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
+
+  // Фото — миниатюра с серверов Викисклада (только свободные лицензии, ingest/wiki.py) и подпись:
+  // автор, лицензия, страница файла. Не загрузилось — убираем и фото, и подпись.
+  const MEDIA = /^https:\/\/(upload|thumb)\.wikimedia\.org\//;
+  const FILE_PAGE = /^https:\/\/(commons\.wikimedia|en\.wikipedia)\.org\/wiki\/File:/;
+  function photoBlock(photo, who) {
+    if (!photo || !MEDIA.test(photo.src) || !FILE_PAGE.test(photo.page)) return null;
+    const img = el("img", "photo");
+    img.src = photo.src;
+    img.alt = L(`${who}, фото`, `${who}, photo`);
+    img.width = 68;
+    img.height = 84;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    const credit = el("p", "photo-credit");
+    const license = photo.license_url && /^https?:\/\//.test(photo.license_url)
+      ? extLink(photo.license, photo.license_url) : photo.license;
+    credit.append(extLink(L("Фото", "Photo"), photo.page), photo.author ? `: ${photo.author}` : "", " · ", license,
+      L(" · Викисклад", " · Wikimedia Commons"));
+    img.addEventListener("error", () => { img.remove(); credit.remove(); });
+    return { img, credit };
+  }
+
+  F1.core = Object.assign(F1.core || {}, { groupBars, summaryText, extLink, MEDIA, FILE_PAGE, photoBlock });
 })(window.F1 = window.F1 || {});

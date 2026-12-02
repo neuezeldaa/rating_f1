@@ -3,7 +3,7 @@
   "use strict";
 
   const {
-    $, L, drivers, el, groupBars, int, meter, name, scopeGroups, sectionHref, statStrip, store,
+    $, L, drivers, el, groupBars, int, meter, name, photoBlock, scopeGroups, sectionHref, statStrip, store,
     summaryText, teamColor,
   } = F1.core;
   const { PRESETS, STORE_KEYS, state: wstate, computeScope, precisionText } = F1.engine;
@@ -108,7 +108,7 @@
     }
   }
 
-  // Короткая карточка: имя и команда, место, балл, вилка, полосы групп, фраза и полная карточка.
+  // Короткая карточка: фото с именем и командой, место, балл, вилка, полосы групп, фраза и полная карточка.
   function renderDriver(scope) {
     const box = $("#home-driver");
     if (!box) return;
@@ -123,10 +123,16 @@
     const groups = scopeGroups(SEASON);
     const zero = new Set(groups.filter((g) => !((scope.w[g.id] || 0) > 0)).map((g) => g.id));
 
+    // Фото — слева от имени, подпись об авторстве — под шапкой; нет фото — шапка без него.
     const head = el("div", "home-driver-head");
-    head.append(el("h2", null, driver ? driver.name : e.id),
+    const photo = photoBlock(driver && driver.photo, driver ? driver.name : e.id);
+    if (photo) head.append(photo.img);
+    const title = el("div", "home-driver-title");
+    title.append(el("h2", null, driver ? driver.name : e.id),
       el("span", "home-driver-team", (e.teams || []).join(", ")));
+    head.append(title);
     box.append(head);
+    if (photo) box.append(photo.credit);
     box.append(statStrip([
       [L("Место", "Rank"), e.rankNow ? String(e.rankNow) : "—"],
       [L("Балл", "Score"), int(e.score)],

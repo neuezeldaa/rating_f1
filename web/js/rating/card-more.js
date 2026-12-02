@@ -1,4 +1,5 @@
 /* Блоки «Подробнее» в карточке: признаки, карьера, аккуратность, дождь, биография, фото и ссылка. */
+// Фото и внешняя ссылка — в core/blocks.js: их же берёт короткая карточка главной.
 (function (F1) {
   "use strict";
 
@@ -6,6 +7,8 @@
     EN, FEATURES, FIA_FROM, L, PERIOD, SEASON_KEYS, TRACK_RU, cause, drivers, el, fmtFeature, gpName, int,
     meta, meter, monoHead, num, ord, plural, scopes, signed,
   } = F1.core;
+  // Своё из core: наружу рейтинг отдаёт их же именами, как раньше.
+  const { extLink, MEDIA, FILE_PAGE, photoBlock } = F1.core;
   const { state } = F1.engine;
   const { writeHash } = F1.rating;
 
@@ -198,37 +201,6 @@
       wrap.append(source);
     }
     return wrap;
-  }
-
-  function extLink(text, href) {
-    const a = el("a", null, text);
-    a.href = href;
-    a.target = "_blank";
-    a.rel = "noopener";
-    return a;
-  }
-
-  // Фото — миниатюра с серверов Викисклада (только свободные лицензии, ingest/wiki.py) и подпись:
-  // автор, лицензия, страница файла. Не загрузилось — убираем и фото, и подпись.
-  const MEDIA = /^https:\/\/(upload|thumb)\.wikimedia\.org\//;
-  const FILE_PAGE = /^https:\/\/(commons\.wikimedia|en\.wikipedia)\.org\/wiki\/File:/;
-  function photoBlock(photo, who) {
-    if (!photo || !MEDIA.test(photo.src) || !FILE_PAGE.test(photo.page)) return null;
-    const img = el("img", "photo");
-    img.src = photo.src;
-    img.alt = L(`${who}, фото`, `${who}, photo`);
-    img.width = 68;
-    img.height = 84;
-    img.loading = "lazy";
-    img.decoding = "async";
-    img.referrerPolicy = "no-referrer";
-    const credit = el("p", "photo-credit");
-    const license = photo.license_url && /^https?:\/\//.test(photo.license_url)
-      ? extLink(photo.license, photo.license_url) : photo.license;
-    credit.append(extLink(L("Фото", "Photo"), photo.page), photo.author ? `: ${photo.author}` : "", " · ", license,
-      L(" · Викисклад", " · Wikimedia Commons"));
-    img.addEventListener("error", () => { img.remove(); credit.remove(); });
-    return { img, credit };
   }
 
   // Ссылка на карточку: охват, пилот и сравнение уже в адресе (writeHash), остаётся скопировать.

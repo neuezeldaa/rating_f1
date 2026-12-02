@@ -3,8 +3,10 @@
 Синтетические данные маленькие: проверяется контракт файла (обёртка window.F1_RACES),
 указатель гонок и то, что проверки перед публикацией не пропускают сломанные шансы и победителя.
 """
+import pandas as pd
+
 from rating_f1.checks import races_problems, read_season_file
-from rating_f1.export import RACE_COLS, season_text
+from rating_f1.export import RACE_COLS, _index_entry, season_text
 from rating_f1.race_analysis import RACE_GROUPS
 
 
@@ -87,3 +89,46 @@ def test_races_problems_require_file_and_index(tmp_path):
     found = " | ".join(races_problems(meta, {}, tmp_path))
     assert "нет записи в указателе для сезона 2024" in found
     assert "нет файла сезона 2024" in found
+
+
+def _finished(pairs):
+    return pd.DataFrame(pairs, columns=["driver_id", "finish_pos"])
+
+
+def test_index_entry_podium_and_date_two_seasons():
+    """Два сезона по две гонки: подиум по местам, дата ГГГГ-ММ-ДД, пропуск — null."""
+    seasons = {
+        2023: [([("a", 1), ("b", 2), ("c", 3)], "2023-03-05"),
+               ([("c", 1), ("a", 2), ("b", 3)], "2023-03-19")],
+        2024: [([("x", 1), ("y", 2), ("z", 3)], "2024-03-02"),
+               ([("y", 1), ("z", 3)], "2024-03-09")],
+    }
+    for season, races in seasons.items():
+        assert len(races) == 2
+        for rnd, (pairs, date) in enumerate(races, start=1):
+            entry = _index_entry(rnd, _finished(pairs), 55.0, 0.2, ["spectacle"], date)
+            assert len(entry) == 7
+            assert entry[:2] == [rnd, next(d for d, place in pairs if place == 1)]
+            assert entry[2:5] == [55.0, 0.2, ["spectacle"]]
+            expected = [next((d for d, place in pairs if place == position), None)
+                        for position in (1, 2, 3)]
+            assert entry[5] == expected
+            assert entry[6] == date
+            assert entry[6].startswith(str(season))
+    # нет второго места: он остаётся null, а третий не съезжает на его место
+    incomplete = _index_entry(2, _finished([("y", 1), ("z", 3)]), None, 0.0, [], "2024-03-09")
+    assert incomplete[5] == ["y", None, "z"]
+
+
+def test_races_problems_check_podium_and_date(tmp_path):
+    payload = _season_payload()
+    (tmp_path / "2024.js").write_text(season_text(2024, payload), encoding="utf-8")
+    meta, index = _meta_index()
+    index["2024"][0].extend([["a", "b", None], "2024-03-01"])
+    assert races_problems(meta, index, tmp_path) == []
+    index["2024"][0][5] = ["ghost", "a", None]
+    index["2024"][0][6] = "01.03.2024"
+    found = " | ".join(races_problems(meta, index, tmp_path))
+    assert "в подиуме пилот ghost" in found
+    assert "первый на подиуме ghost, победитель a" in found
+    assert "дата в указателе '01.03.2024'" in found

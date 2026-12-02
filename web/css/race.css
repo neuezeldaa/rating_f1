@@ -118,7 +118,13 @@
 .race-ev-row:last-child { border-bottom: 0; }
 .race-ev-row.selected { background: var(--row-selected); }
 .race-ev-name .race-name { font-size: 12px; }
-.race-ev-track { position: relative; height: 30px; }
+/* Поля — место отметкам на краях оси, иначе у блока появляется лишняя горизонтальная прокрутка. */
+.race-ev-track { position: relative; height: 30px; margin: 0 6px; }
+.race-ev-note {
+  grid-column: 1 / -1; font-size: 11px; line-height: 1.35; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.race-ev-note .race-delta { min-width: 0; text-align: left; font-size: 11px; }
 .race-ev-mark { position: absolute; transform: translateX(-50%); }
 .race-ev-mark.start { top: 2px; width: 6px; height: 6px; border-radius: 1px; background: var(--muted); }
 .race-ev-mark.exp {
@@ -259,8 +265,8 @@
 .race-method .race-medal-rule { flex-wrap: wrap; }
 .race-method .race-checks-table { margin-top: 0; }
 
-/* «Гонки сезона»: плитки этапов под рейтингом */
-/* на отдельной странице (race.html) сезон для плиток выбирается списком над карточкой */
+/* «Гонки сезона» и «Последние гонки»: строки рейтинга гонок */
+/* на отдельной странице (race.html) сезон выбирается списком над карточкой */
 .races-season { display: flex; align-items: center; gap: 8px; }
 .races-season select {
   font-size: 13px; background: var(--control); color: var(--text-1);
@@ -268,23 +274,50 @@
 }
 .races-card { border-top: 1px solid var(--line); padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 14px; }
 .race-card, .races-card { min-width: 0; }
-.races-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.races-tile {
-  display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; text-align: left;
-  font: inherit; color: var(--text-1); background: var(--surface); border: 1px solid var(--line-2);
-  border-radius: 10px; cursor: pointer; min-width: 0; transition: background-color 0.15s, border-color 0.15s;
+.races-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.races-sort { align-self: flex-start; }
+.races-row {
+  display: grid; width: 100%; min-width: 0; align-items: center; gap: 8px 16px;
+  grid-template-columns: 34px 122px minmax(0, 1fr) minmax(112px, 160px) auto;
+  grid-template-areas: "place podium main score medals";
+  padding: 10px 14px; text-align: left; font: inherit; color: var(--text-1);
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
 }
-.races-tile:hover { background: var(--row-hover); border-color: var(--line-4); }
-.races-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.races-round { font: 500 11px var(--mono); color: var(--muted); flex: none; }
-.races-gp { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.races-winner { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.races-row:hover { background: var(--row-hover); border-color: var(--line-4); }
+.races-place {
+  grid-area: place; text-align: right; font: 600 15px var(--mono); color: var(--text-3);
+}
+.races-row:hover .races-place, .races-row:focus-visible .races-place { color: var(--text-1); }
+/* подиум: победитель крупнее, рамки — золото, серебро, бронза из цветов темы */
+.races-podium { grid-area: podium; display: flex; align-items: center; gap: 5px; }
+.races-ph {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px; overflow: hidden; border-radius: 50%; background: var(--control);
+  border: 2px solid var(--line-3); font: 600 10px var(--sans); color: var(--muted);
+}
+.races-ph.p1 { width: 42px; height: 42px; font-size: 12px; border-color: var(--series-4); }
+.races-ph.p2 { border-color: var(--series-8); }
+.races-ph.p3 { border-color: var(--negative); }
+.races-ph.empty { border-style: dashed; color: var(--disabled); }
+.races-ph-img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 20%; }
+.races-ph-initials { line-height: 1; }
+.races-main { grid-area: main; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.races-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.races-gp { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.races-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.races-winner { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.races-rest { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .races-spec { display: flex; align-items: center; gap: 8px; }
+.races-row .races-spec { grid-area: score; min-width: 0; }
 .races-spec-val { font: 500 12px var(--mono); color: var(--text-2); min-width: 30px; text-align: right; }
 .races-bar { position: relative; flex: 1 1 auto; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .races-bar > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bar); border-radius: 3px; }
 .races-medals { display: flex; flex-wrap: wrap; gap: 4px; }
+.races-row .races-medals { grid-area: medals; max-width: 240px; justify-content: flex-end; }
+.races-row .races-medals:empty { display: none; }
 .races-medal { font-size: 11px; color: var(--muted); padding: 0 7px; background: none; }
+.races-photo-note { font-size: 11px; color: var(--disabled); margin-top: -4px; }
 
 /* две колонки карточек на широком экране; таблица итогов — во всю ширину */
 @media (min-width: 900px) {
@@ -294,6 +327,8 @@
 @media (max-width: 899px) {
   .race-view { padding: 20px 20px 28px; }
   .races-card { padding: 24px 20px 28px; }
+  /* на планшете медали переносятся в своей колонке, а не тянут строку вбок */
+  .races-row .races-medals { max-width: 160px; }
 }
 @media (max-width: 639px) {
   .race-view { padding: 16px 12px 24px; }
@@ -304,7 +339,21 @@
   .race-th-score { width: 92px; }
   .race-score-sub { display: none; }
   .races-card { padding: 20px 16px 24px; }
-  .races-grid { grid-template-columns: minmax(0, 1fr); }
+  /* строка гонки на телефоне: фото меньше, оценка и медали — под названием */
+  .races-row {
+    grid-template-columns: 24px 88px minmax(0, 1fr);
+    grid-template-areas:
+      "place podium main"
+      ". . score"
+      ". . medals";
+    gap: 5px 10px; padding: 10px 12px;
+  }
+  .races-place { font-size: 14px; }
+  .races-ph { width: 24px; height: 24px; border-width: 1.5px; font-size: 9px; }
+  .races-ph.p1 { width: 32px; height: 32px; font-size: 10px; }
+  .races-gp { font-size: 14px; white-space: normal; }
+  .races-date { font-size: 11px; }
+  .races-row .races-medals { max-width: none; justify-content: flex-start; }
   .race-fact { font-size: 12px; }
   .race-move { grid-template-columns: minmax(0, 1fr) auto; }
   .race-move-scores { grid-column: 1 / -1; grid-row: 2; font-size: 11px; }

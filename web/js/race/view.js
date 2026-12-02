@@ -1,4 +1,4 @@
-/* Разбор гонки — отдельный вид страницы и плитки «Гонки сезона».
+/* Разбор гонки — отдельный вид страницы и рейтинг гонок сезона.
  *
  * Вид страницы race.html (#2024/12 и #2024/12/max_verstappen): адрес и переходы между видами
  * (routes: open, close, write) ставит страница через F1.race.setRoutes, общие данные и функции —
@@ -8,8 +8,8 @@
  * Указатель гонок всех сезонов (победитель, зрелищность, медали) — в общей части data/core.js: DATA.races.
  * Оценка за гонку собирается здесь из оценок групп строки и текущих весов страницы — так же,
  * как рейтинг сезона (F1.engine.weightsFor); в данных лежит только её вариант при весах по умолчанию.
- * «Ход гонки» — места по кругам (ECharts, выделен выбранный пилот или герой), ожидание машины
- * (exp_pos) против старта и финиша, разложение изменения места по кругам и индекс зрелищности
+ * «Ход гонки» — места по кругам (ECharts, выделен выбранный пилот или герой), ожидание места
+ * по темпу машины и старту (exp_finish) против старта и финиша, разложение изменения места по кругам и индекс зрелищности
  * с медалями; всё это тоже только из файла сезона. «Влияние гонки» — рейтинг сезона, личный
  * зачёт и Кубок, F1.5 и шансы на титул до и после этапа; всё считается из файла сезона и общих
  * данных страницы (F1.engine.seasonPath, F1.engine.F15). В конце — свёрнутый блок «Как считается»: что значит
@@ -19,12 +19,12 @@
 (function (F1) {
   "use strict";
 
-  const { DATA, L, el } = F1.core;
+  const { DATA, L, el, store } = F1.core;
   const { F15, state, weightsFor, seasonPath, f15Standings, f15Choice } = F1.engine;
   const {
     charts, live, failed, releaseCharts, loadSeason, headerBlock, ratingsFor, resultsCard, heroesCard,
     factsCard, lapsCard, expectedCard, spectacleCard, waterfallCard, ratingImpactCard, champImpactCard,
-    f15ImpactCard, oddsImpactCard, methodCard, raceTile, routes,
+    f15ImpactCard, oddsImpactCard, methodCard, raceRow, photoNote, routes,
   } = F1.race;
 
   // Поколение показа: ответ загрузки, начатой прошлым показом, не должен перерисовать новый вид.
@@ -92,7 +92,25 @@
   // Ширина окна изменилась — графики разбора пересчитывают размер (вид живёт вне рейтинга).
   window.addEventListener("resize", () => charts.forEach((chart) => chart.resize()));
 
-  // Вид разбора гонки и плитки «Гонки сезона»; их зовёт страница при смене адреса.
+  // Порядок строк «Гонок сезона»: по оценке (лучшие сверху, без оценки — в конце) или по дате
+  // (номера этапов по порядку). Выбор помнится в хранилище вкладки.
+  const SORT_KEY = "races-sort";
+  function orderedRaces(rows, mode) {
+    const copy = rows.slice();
+    if (mode === "date") {
+      copy.sort((a, b) => a[0] - b[0]);
+      return copy.map((row) => ({ row, num: row[0] }));
+    }
+    copy.sort((a, b) => {
+      if (a[2] == null && b[2] == null) return a[0] - b[0];
+      if (a[2] == null) return 1;
+      if (b[2] == null) return -1;
+      return b[2] - a[2] || a[0] - b[0];
+    });
+    return copy.map((row, at) => ({ row, num: at + 1 }));
+  }
+
+  // Вид разбора гонки и рейтинг гонок сезона; их зовёт страница при смене адреса.
   F1.race = Object.assign(F1.race || {}, {
     // Открыть вид разбора гонки: route = { season, round, driver }
     show(route) {
@@ -141,11 +159,11 @@
       const view = $("race-view");
       if (view) view.replaceChildren();
     },
-    // Плитки «Гонки сезона» под рейтингом сезона; key = null — не сезон, блок скрыт
+    // Рейтинг гонок сезона: строки, по умолчанию по оценке; key = null — не сезон, блок скрыт
     season(key) {
       const card = $("races-card");
-      const list = key && DATA.races ? DATA.races[String(key)] : null;
-      if (!key || !list || !list.length) {
+      const rows = key && DATA.races ? DATA.races[String(key)] : null;
+      if (!key || !rows || !rows.length) {
         card.hidden = true;
         card.replaceChildren();
         return;
@@ -155,15 +173,40 @@
       const head = el("div", "sec-head");
       const title = el("h2", null, L(`Гонки сезона ${key}`, `Races of the ${key} season`));
       title.id = "races-title";
-      head.append(title, el("span", "hint", L("Нажмите на этап — откроется разбор гонки.",
-        "Click a round to open the race analysis.")));
+      head.append(title, el("span", "hint", L("Нажмите на гонку — откроется разбор гонки.",
+        "Click a race to open the race analysis.")));
       card.append(head);
 
-      const grid = el("div", "races-grid");
-      for (const row of list) {
-        grid.append(raceTile(key, row, () => routes.open(String(key), row[0])));
+      let mode = store.load(SORT_KEY, "score") === "date" ? "date" : "score";
+      const toggle = el("div", "seg races-sort");
+      toggle.setAttribute("role", "group");
+      toggle.setAttribute("aria-label", L("Порядок гонок", "Race order"));
+      const buttons = {};
+      const list = el("div", "races-list");
+      const draw = () => {
+        list.replaceChildren();
+        for (const { row, num } of orderedRaces(rows, mode)) {
+          list.append(raceRow(key, row, num, () => routes.open(String(key), row[0])));
+        }
+        for (const id of Object.keys(buttons)) {
+          buttons[id].setAttribute("aria-pressed", String(id === mode));
+        }
+      };
+      for (const [id, label] of [["score", L("По оценке", "By rating")],
+        ["date", L("По дате", "By date")]]) {
+        const button = el("button", null, label);
+        button.type = "button";
+        button.addEventListener("click", () => {
+          if (mode === id) return;
+          mode = id;
+          store.save(SORT_KEY, id);
+          draw();
+        });
+        buttons[id] = button;
+        toggle.append(button);
       }
-      card.append(grid);
+      card.append(toggle, list, photoNote());
+      draw();
     },
   });
 

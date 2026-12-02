@@ -4,7 +4,7 @@
 (function (F1) {
   "use strict";
 
-  const { drivers, meta, num, int, ord, name, gpName, teamColor, MINUS, L, el } = F1.core;
+  const { drivers, meta, num, int, ord, name, gpName, dateRu, teamColor, MINUS, L, el } = F1.core;
   const { F15 } = F1.engine;
 
   // Загрузка файлов сезонов: идущие (сезон → ждущие колбэки) и неудавшиеся.
@@ -151,18 +151,76 @@
     return chip;
   }
 
-  // Плитка этапа: номер и название гонки, победитель, зрелищность и медали. Нажатие — onOpen().
-  // Нужна и «Гонкам сезона» на race.html, и «Последним гонкам» на главной.
-  function raceTile(key, row, onOpen) {
-    const [round, winner, spectacle, , medals] = row;
-    const tile = el("button", "races-tile");
-    tile.type = "button";
-    tile.addEventListener("click", () => onOpen());
-    const top = el("div", "races-top");
-    top.append(el("span", "races-round", `${int(round)}.`),
-      el("span", "races-gp", gpName(key, round)));
+  // Инициалы для кружка без фото: «Max Verstappen» → «MV».
+  const initials = (who) => String(who || "").split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((word) => word[0].toUpperCase()).join("") || "?";
+
+  // Кружок подиума: фото пилота с серверов Викисклада или инициалы, если фото нет или оно
+  // не загрузилось. Победитель крупнее; подсказка — имя, автор и лицензия (их требует CC BY-SA).
+  function podiumPhoto(row, place) {
+    const [, winner, , , , podium] = row;
+    const id = (podium && podium[place]) || (place === 0 ? winner : null);
+    const who = id ? name(id) : "";
+    const box = el("span", `races-ph p${place + 1}`);
+    if (!id) {
+      box.classList.add("empty");
+      box.title = L("нет данных", "no data");
+      box.append(el("span", "races-ph-initials", "—"));
+      return box;
+    }
+    box.title = who;
+    const photo = drivers[id] && drivers[id].photo;
+    if (photo && photo.src) {
+      const img = el("img", "races-ph-img");
+      img.src = photo.src;
+      img.alt = L(`${who}, фото`, `${who}, photo`);
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      const parts = [who];
+      if (photo.author) parts.push(L(`автор: ${photo.author}`, `author: ${photo.author}`));
+      if (photo.license) parts.push(photo.license);
+      img.title = parts.join(" · ");
+      img.addEventListener("error", () => {
+        img.remove();
+        box.append(el("span", "races-ph-initials", initials(who)));
+      });
+      box.append(img);
+    } else {
+      box.append(el("span", "races-ph-initials", initials(who)));
+    }
+    return box;
+  }
+
+  // Строка гонки: номер (место в рейтинге гонок или этап), подиум, название и дата, победитель,
+  // «2. … · 3. …», оценка с полосой и медали. Нажатие — onOpen(). Нужна и «Гонкам сезона» на
+  // race.html, и «Последним гонкам» главной.
+  function raceRow(key, row, number, onOpen) {
+    const [round, winner, spectacle, , medals, podium, date] = row;
+    const race = el("button", "races-row");
+    race.type = "button";
+    race.addEventListener("click", () => onOpen());
+    race.append(el("span", "races-place", number == null ? "—" : int(number)));
+
+    const crew = el("div", "races-podium");
+    for (let place = 0; place < 3; place += 1) crew.append(podiumPhoto(row, place));
+    race.append(crew);
+
+    const main = el("div", "races-main");
+    const title = el("div", "races-title");
+    title.append(el("span", "races-gp", gpName(key, round)));
+    if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      title.append(el("span", "races-date", dateRu(date)));
+    }
+    main.append(title);
     const winnerName = winner ? name(winner) : L("победитель неизвестен", "winner unknown");
-    tile.append(top, el("span", "races-winner", winnerName));
+    main.append(el("span", "races-winner", winnerName));
+    const others = [1, 2].map((place) => {
+      const id = (podium && podium[place]) || null;
+      return id ? `${place + 1}. ${name(id)}` : null;
+    }).filter(Boolean);
+    if (others.length) main.append(el("span", "races-rest", others.join(" · ")));
+    race.append(main);
 
     const spec = el("div", "races-spec");
     spec.title = spectacle == null ? L("Зрелищность: нет данных", "Spectacle: no data")
@@ -173,20 +231,26 @@
     fill.style.width = `${spectacle == null ? 0 : Math.max(0, Math.min(100, spectacle))}%`;
     bar.append(fill);
     spec.append(bar);
-    tile.append(spec);
+    race.append(spec);
 
-    if (medals && medals.length) {
-      const chips = el("div", "races-medals");
-      for (const id of medals) {
-        const chip = medalChip(id, "races-medal");
-        if (chip) chips.append(chip);
-      }
-      tile.append(chips);
+    const chips = el("div", "races-medals");
+    for (const id of medals || []) {
+      const chip = medalChip(id, "races-medal");
+      if (chip) chips.append(chip);
     }
-    tile.setAttribute("aria-label", L(`Разбор гонки: этап ${round}, ${gpName(key, round)}, ` +
+    race.append(chips);
+
+    race.setAttribute("aria-label", L(`Разбор гонки: этап ${round}, ${gpName(key, round)}, ` +
       `победитель ${winnerName}`, `Race analysis: round ${round}, ${gpName(key, round)}, ` +
       `winner ${winnerName}`));
-    return tile;
+    return race;
+  }
+
+  // Подпись под списком гонок: откуда фото и где искать автора и лицензию.
+  function photoNote() {
+    return el("p", "races-photo-note", L(
+      "Фото — Викисклад; автор и лицензия — в подсказке у фото.",
+      "Photos — Wikimedia Commons; the author and licence are in each photo's tooltip."));
   }
 
   // ---------- загрузка файла сезона ----------
@@ -222,6 +286,6 @@
   F1.race = Object.assign(F1.race || {}, {
     loading, failed, charts, live, MEDALS, CATEGORY, GAP_CLIP_S, RACE_GROUPS, GROUP_LABEL, SPECTACLE_PARTS,
     WF_PARTS, family, cause, placeText, pointsText, pointsSigned, finite, teamName, releaseCharts, dropChart,
-    seriesPalette, nameWithStripe, backLink, medalChip, raceTile, loadSeason, routes, setRoutes,
+    seriesPalette, nameWithStripe, backLink, medalChip, raceRow, photoNote, loadSeason, routes, setRoutes,
   });
 })(window.F1 = window.F1 || {});

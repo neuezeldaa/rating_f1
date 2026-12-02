@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import alltime, by_round, f15, race_analysis, title_odds
+from . import alltime, by_round, f15, race_analysis, race_expect, title_odds
 from .clean.collisions import collision_status
 from .clean.enrich import enrich_results, fill_missing_grid
 from .clean.overrides import load_overrides
@@ -220,6 +220,14 @@ def main(argv=None) -> None:
     skill = teammate[["driver_id", "season"]].assign(skill=teammate["pace_s"] / (REFERENCE_LAP_S / 100))
     levels = car_levels(lap_stats[["season", "round", "driver_id", "pace_gap"]], teams, skill)
     records, sprints, expectations = above_car(records, sprint_records(results), levels)
+    # Ожидание места для разбора гонки (в рейтинг не идёт): место машины по уровню и место на старте.
+    expect_rows, expect_meta = race_expect.expectations(records)
+    records = records.assign(**{col: expect_rows[col] for col in expect_rows.columns})
+    expect_err = expect_meta["error"]
+    log.info("Ожидание места: средняя ошибка %s (только машина %s) против %s у «финиш = старт» и %s "
+             "у прежнего ожидания по уровню машины; строк %s", _fmt(expect_err["finish"]),
+             _fmt(expect_err["car"]), _fmt(expect_err["grid"]), _fmt(expect_err["exp_pos"]),
+             expect_meta["rows"])
     log.info("Ожидаемые очки за гонку по уровню машины (сезоны %s–%s): %s", *expectations["seasons"],
              ", ".join(f"лучшая, впереди второй на {lf:.2f}–{lt:.2f}% → {p:.1f}" if lf is not None
                        else f"отрыв {lo:.2f}–{hi:.2f}% → {p:.1f}"
@@ -289,7 +297,7 @@ def main(argv=None) -> None:
                  "sig_drivers": sig_drivers, "sig_teams": sig_teams,
                  "medals": medals, "heroes": heroes, "scores": start_scores, "waterfall": waterfall,
                  "points": weekend, "odds_drivers": odds_drivers, "odds_teams": odds_teams,
-                 "score_checks": score_check, "backtest": title_check}
+                 "score_checks": score_check, "backtest": title_check, "expect": expect_meta}
 
     graph = build_graph(results, tables["constructors"], qp, rd, pace_pairs, scopes[PERIOD], starts_map)
     gs = graph["stats"]

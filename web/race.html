@@ -21,13 +21,13 @@
 
     <main class="page-main">
       <h1 data-en="Races">Гонки</h1>
-      <!-- Список сезонов для плиток и адрес (#<сезон>) собирает js/race/page.js -->
+      <!-- Список сезонов для рейтинга гонок и адрес (#<сезон>) собирает js/race/page.js -->
       <div class="races-season" id="races-season-row">
         <label class="hint" for="races-season" data-en="Season">Сезон</label>
         <select id="races-season" aria-label="Сезон" data-en-aria="Season"></select>
       </div>
 
-      <!-- Плитки этапов сезона: собирает js/race/view.js (F1.race.season) -->
+      <!-- Рейтинг гонок сезона: собирает js/race/view.js (F1.race.season) -->
       <section class="races-card" id="races-card" aria-labelledby="races-title" hidden></section>
 
       <!-- Разбор гонки: отдельный вид по адресу #<сезон>/<этап>[/<пилот>] (собирает js/race/) -->

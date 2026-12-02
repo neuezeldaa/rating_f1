@@ -1,4 +1,4 @@
-/* Главная: заголовок сезона, карточка последнего Гран-при и шесть последних плиток. */
+/* Главная: заголовок сезона, карточка последнего Гран-при и шесть последних гонок. */
 (function (F1) {
   "use strict";
 
@@ -6,7 +6,7 @@
     $, DATA, EN, GP_RU, L, dateRu, el, gpName, meta, name, num, sectionHref,
   } = F1.core;
   const { SEASON } = F1.home;
-  const { medalChip, raceTile } = F1.race;
+  const { medalChip, raceRow, photoNote } = F1.race;
 
   // Строка «<сделано> из <всего> этапов · данные после <Гран-при> (<дата>)».
   function seasonLine() {
@@ -95,19 +95,27 @@
     box.append(body);
   }
 
-  // Шесть последних плиток сезона — новые сверху — и ссылка «Все гонки сезона →».
+  // Шесть последних гонок сезона — теми же строками, что в рейтинге гонок, новые сверху.
   function renderLastRaces() {
     const grid = $("#home-races");
     if (!grid) return;
     const list = ((DATA.races || {})[SEASON] || []).slice(-6).reverse();
     grid.replaceChildren();
     for (const row of list) {
-      grid.append(raceTile(SEASON, row, () => {
+      grid.append(raceRow(SEASON, row, row[0], () => {
         location.href = sectionHref("races", `#${SEASON}/${row[0]}`);
       }));
     }
     const section = $("#home-races-card");
-    if (section) section.hidden = !list.length;
+    if (section) {
+      section.hidden = !list.length;
+      let note = $("#home-races-note");
+      if (!note) {
+        note = photoNote();
+        note.id = "home-races-note";
+        section.append(note);
+      }
+    }
     const link = $("#home-races-all");
     if (link) link.href = sectionHref("races", `#${SEASON}`);
   }
