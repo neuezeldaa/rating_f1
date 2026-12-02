@@ -40,6 +40,7 @@ from .intervals import encode
 from .race_analysis import (CHARGE_GRID_POS, CLOSE_GAP_S, PHOTO_GAP_S, RACE_GROUPS,
                             SPECTACLE_FEATURES, SPECTACLE_PCT, TURNING_PCT, lap_times)
 from .race_expect import EXPECT_COLS
+from .race_odds import encode_curves
 from .title_odds import K0 as TITLE_K0
 from .title_odds import SIMS as TITLE_SIMS
 
@@ -263,13 +264,23 @@ def _index_entry(rnd: int, finished: pd.DataFrame, spectacle, significance, meda
             _podium(finished), date_text]
 
 
+def _win_meta(check: dict | None) -> dict | None:
+    """Проверка шансов на победу для страницы: без таблицы калибровки — списком строк."""
+    if check is None:
+        return None
+    out = dict(check)
+    out["calibration"] = check["calibration"].to_dict("records")
+    return out
+
+
 def export_races(data: dict) -> dict:
     """Файлы сезонов web/data/races/<сезон>.js и указатель гонок для races.json и части core.
 
     data — заранее посчитанные таблицы пайплайна: tables, results, records, marked, weather, wet,
     facts, spectacle, sig_drivers, sig_teams, medals, heroes, scores, waterfall, points,
-    odds_drivers, odds_teams, score_checks, backtest, expect. Возвращает {"index": …для races.json
-    и core.js, "meta": …итоги проверок для meta.race_analysis (включая точность ожидания места)}.
+    odds_drivers, odds_teams, win, score_checks, backtest, expect. Возвращает {"index": …для races.json
+    и core.js, "meta": …итоги проверок для meta.race_analysis (включая точность ожидания места
+    и шансов на победу по кругам)}.
     Один файл на сезон с гонками: на странице
     сезон грузится отдельным тегом <script> (обычный файл, а не fetch: сайт открывают и с file://).
     Пилоты и команды заменены индексами в drivers/teams сезона, чтобы файл не раздувался именами.
@@ -279,6 +290,7 @@ def export_races(data: dict) -> dict:
     tables = data["tables"]
     results, records, marked = data["results"], data["records"], data["marked"]
     facts, spectacle = data["facts"], data["spectacle"]
+    curves = (data.get("win") or {}).get("curves") or {}
     scores, waterfall, points = data["scores"], data["waterfall"], data["points"]
     odds_d, odds_t = data["odds_drivers"], data["odds_teams"]
     sig_d, sig_t = data["sig_drivers"], data["sig_teams"]
@@ -398,6 +410,7 @@ def export_races(data: dict) -> dict:
                 "champ": {"drivers": champ_d.get(rnd, []), "teams": champ_t.get(rnd, [])},
                 "odds": {"drivers": _odds_rows(od, "driver_id", rnd, dmap),
                          "teams": _odds_rows(td, "constructor_id", rnd, tmap)},
+                "win": encode_curves(curves[key], dmap) if key in curves else None,
             })
             season_index.append(_index_entry(rnd, finished, spec["index"], sig["drivers"],
                                              medal_list, info["date"]))
@@ -424,6 +437,7 @@ def export_races(data: dict) -> dict:
         "medals": {"spectacle_pct": SPECTACLE_PCT, "turning_pct": TURNING_PCT,
                    "photo_gap_s": PHOTO_GAP_S, "charge_grid": CHARGE_GRID_POS},
         "expectation": data.get("expect"),
+        "win": _win_meta((data.get("win") or {}).get("check")),
     }
     return {"index": _clean(index), "meta": _clean(meta)}
 

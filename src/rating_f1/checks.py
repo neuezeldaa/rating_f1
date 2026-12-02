@@ -37,6 +37,11 @@ CONTRACT_KEYS = ("meta", "drivers", "scopes", "graph", "draws", "alltime", "by_r
 ODDS_TOL = 0.001
 # Тождество разложения позиции проверяем с запасом на округление элементов разложения.
 WATERFALL_TOL = 0.01
+# Калибровка шансов на победу по кругам: средняя ошибка по корзинам не больше этого (сейчас 0,2 п.п.),
+# иначе цифрам на графике верить нельзя.
+MAX_WIN_CAL_ERROR = 3.0
+# Сумма шансов на одном круге — не больше 100% с запасом на округление до процентов.
+MAX_WIN_SUM = 104
 
 
 def read_season_file(path: Path) -> dict:
@@ -225,6 +230,52 @@ def expectation_problems(meta: dict) -> list[str]:
     return out
 
 
+def win_problems(meta: dict) -> list[str]:
+    """Шансы на победу по кругам: модель точнее «места и отрывов» на каждой точке и откалибрована.
+
+    Страница говорит, насколько прогнозу можно верить, поэтому если он перестал быть лучше простого
+    правила, шансы на графике — неправда. Данных без блока win (старый формат) проверять не у чего.
+    """
+    win = (meta.get("race_analysis") or {}).get("win")
+    if not win:
+        return []
+    out = []
+    for item in win.get("checks") or []:
+        share = item.get("share")
+        model, gaps = item.get("model") or {}, item.get("gaps") or {}
+        for key in ("ll", "brier"):
+            if not (_finite(model.get(key)) and _finite(gaps.get(key))):
+                out.append(f"шансы на победу, {share}: нет метрики {key}")
+            elif model[key] >= gaps[key]:
+                out.append(f"шансы на победу, {share}: {key} модели {model[key]:.3f} не лучше "
+                           f"«места и отрывов» {gaps[key]:.3f}")
+    error = win.get("cal_error")
+    if not _finite(error) or error > MAX_WIN_CAL_ERROR:
+        out.append(f"шансы на победу: ошибка калибровки {error} больше {MAX_WIN_CAL_ERROR} п.п.")
+    return out
+
+
+def _win_curve_problems(key: str, rnd: int, race: dict, drivers: list) -> list[str]:
+    """Кривая шансов гонки: пилоты известны, байт ровно пилоты × круги, шансы 0–100 (255 — не в гонке)."""
+    win = race.get("win")
+    if win is None:
+        return []
+    where = f"разбор гонок {key}, этап {rnd}"
+    people, laps = win.get("drivers") or [], win.get("laps")
+    if not people or not all(isinstance(i, int) and 0 <= i < len(drivers) for i in people):
+        return [f"{where}: в кривой шансов нет пилотов или они не из списка сезона"]
+    values = np.frombuffer(base64.b64decode(win.get("p") or ""), dtype=np.uint8)
+    if not isinstance(laps, int) or values.size != len(people) * laps:
+        return [f"{where}: кривая шансов {values.size} байт, нужно {len(people)} × {laps}"]
+    table = values.reshape(len(people), laps)
+    out = []
+    if not bool(((table <= 100) | (table == 255)).all()):
+        out.append(f"{where}: шанс на победу вне 0–100")
+    if bool((np.where(table == 255, 0, table).sum(axis=0) > MAX_WIN_SUM).any()):
+        out.append(f"{where}: сумма шансов на победу на круге больше 100%")
+    return out
+
+
 def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
     """Разбор гонок: файл каждого сезона, его размер, победитель, шкалы и шансы на титул.
 
@@ -235,9 +286,11 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
     score и индекс зрелищности в 0–100; шансы на титул до и после этапа
     дают в сумме 1 по пилотам и командам; разложение изменения позиции сходится у
     классифицированных с полными данными; ожидание места в пределах [1, число стартовавших]
-    и точнее простых ориентиров (expectation_problems). Файл сезона — не больше MAX_RACE_FILE_KB.
+    и точнее простых ориентиров (expectation_problems); шансы на победу по кругам — в 0–100, а сама
+    модель лучше «места и отрывов» и откалибрована (win_problems). Файл сезона — не больше
+    MAX_RACE_FILE_KB.
     """
-    out = expectation_problems(meta)
+    out = expectation_problems(meta) + win_problems(meta)
     season_races = meta.get("season_races") or {}
     folder = Path(folder)
     for key in sorted(k for k in (meta.get("scopes") or []) if k != "all"):
@@ -311,6 +364,7 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
                     if cells and abs(total - 1) > ODDS_TOL + 1e-9:
                         out.append(f"разбор гонок {key}, этап {rnd}: сумма шансов на титул "
                                    f"{name} этапа {total:.4f} ≠ 1")
+            out.extend(_win_curve_problems(key, rnd, race, drivers))
             water = race.get("waterfall") or []
             if len(water) != len(rows):
                 out.append(f"разбор гонок {key}, этап {rnd}: разложение не совпадает со строками")

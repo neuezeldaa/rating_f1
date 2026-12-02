@@ -2,7 +2,7 @@
 (function (F1) {
   "use strict";
 
-  const { meta, num, pct, int, L, el } = F1.core;
+  const { meta, num, pct, int, plural, L, el } = F1.core;
   const { weightsFor } = F1.engine;
   const { MEDALS, RACE_GROUPS, GROUP_LABEL, SPECTACLE_PARTS, finite, medalChip, medalRule, calibrationTable } = F1.race;
 
@@ -224,7 +224,42 @@
     }
     body.append(methodSection(L("Шансы на титул и значимость", "Title chances and significance"), odds));
 
-    // 7. Данные. Год начала окна — из meta.period (с него есть круги RaceData), решения стюардов —
+    // 7. Шансы на победу по кругам: что в модели и чем проверена (цифры — meta.race_analysis.win).
+    const win = analysis.win || {};
+    const overall = win.overall || {};
+    if (overall.model && overall.gaps) {
+      const years = Array.isArray(win.seasons) ? `${win.seasons[0]}–${win.seasons[1]}` : "";
+      const points = (win.checks || []).filter((item) => item.model && item.leader);
+      const guess = points.map((item) => `${pct(item.share)}: ${pct(item.model.accuracy)} ` +
+        `(${L("лидер", "leader")} ${pct(item.leader.accuracy)})`).join(", ");
+      body.append(methodSection(L("Шансы на победу по кругам", "Win chances by lap"), [
+        methodText(L(
+          "После каждого круга шанс победить — условная логит-модель внутри гонки: места, отрывы, темп " +
+          "последних кругов, пит-стопы и возраст шин, потерянные места, уровень машины по прошлым этапам " +
+          "сезона, старт и квалификация. Коэффициенты плавно меняются по дистанции. Признак круга " +
+          "считается только по кругам до него: ни нейтрализация, ни уровень машины не видят будущего. " +
+          "Для сезона модель обучена на соседних сезонах без него самого.",
+          "After each lap the chance of winning comes from a conditional logit within the race: positions, " +
+          "gaps, recent pace, pit stops and tyre age, positions lost, car level over past rounds of the " +
+          "season, grid and qualifying. The coefficients change smoothly along the distance. A lap's " +
+          "features use only the laps up to it: neither neutralisation nor car level sees the future. " +
+          "For a season the model is trained on neighbouring seasons without the season itself.")),
+        methodText(L(
+          `Проверка строго вперёд по времени (сезоны ${years}, ${int(win.races)} ` +
+          `${plural(win.races, "гонка", "гонки", "гонок", "race", "races")}, обучение только ` +
+          `на прошлых сезонах): Брайер ${num(overall.model.brier, 3)} против ` +
+          `${num(overall.gaps.brier, 3)} у модели «место и отрывы» и ${num(overall.position.brier, 3)} ` +
+          `у модели по месту; потери ${num(overall.model.ll, 3)} против ${num(overall.gaps.ll, 3)}; ` +
+          `средняя ошибка калибровки ${num(win.cal_error, 1)} п.п. Угадан победитель по доле дистанции: ${guess}.`,
+          `Checked strictly forward in time (seasons ${years}, ${int(win.races)} races, trained on past ` +
+          `seasons only): Brier ${num(overall.model.brier, 3)} vs ${num(overall.gaps.brier, 3)} for a ` +
+          `position-and-gaps model and ${num(overall.position.brier, 3)} for a position model; log loss ` +
+          `${num(overall.model.ll, 3)} vs ${num(overall.gaps.ll, 3)}; mean calibration error ` +
+          `${num(win.cal_error, 1)} pp. Winner guessed by share of the distance: ${guess}.`)),
+      ]));
+    }
+
+    // 8. Данные. Год начала окна — из meta.period (с него есть круги RaceData), решения стюардов —
     // из meta.fia_from; год начала голосования «Гонщик дня» отдельным полем в meta не хранится.
     const firstSeason = meta && meta.period ? int(meta.period[0]) : "1996";
     const fiaFrom = meta && meta.fia_from != null ? int(meta.fia_from) : "2019";

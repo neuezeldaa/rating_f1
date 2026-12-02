@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import alltime, by_round, f15, race_analysis, race_expect, title_odds
+from . import alltime, by_round, f15, race_analysis, race_expect, race_odds, title_odds
 from .clean.collisions import collision_status
 from .clean.enrich import enrich_results, fill_missing_grid
 from .clean.overrides import load_overrides
@@ -270,6 +270,19 @@ def main(argv=None) -> None:
     weekend = title_odds.weekend_points(results)
     odds_drivers = title_odds.title_odds(weekend, tables["races"], by="driver_id")
     odds_teams = title_odds.title_odds(weekend, tables["races"], by="constructor_id")
+    # Шансы на победу после каждого круга: модель по соседним сезонам (показ) и проверка вперёд по времени.
+    win_states = race_odds.race_states(tables["laps"], tables["pit_stops"], records, results,
+                                       race_odds.scheduled_laps(archive))
+    win_curves = race_odds.race_curves(win_states, race_odds.win_odds(win_states))
+    win_check = race_odds.backtest(win_states)
+    for item in win_check["checks"]:
+        log.info("Шансы на победу, %.0f%% дистанции (%s гонок): потери модели %s против %s «места и отрывов» и %s "
+                 "«места»; Брайер %s / %s; угадан победитель %s (лидер — %s)", 100 * item["share"], item["model"]["n"],
+                 _fmt(item["model"]["ll"], ".3f"), _fmt(item["gaps"]["ll"], ".3f"), _fmt(item["position"]["ll"], ".3f"),
+                 _fmt(item["model"]["brier"], ".3f"), _fmt(item["gaps"]["brier"], ".3f"),
+                 _fmt(item["model"]["accuracy"], ".0f", "%", 100), _fmt(item["leader"]["accuracy"], ".0f", "%", 100))
+    log.info("Шансы на победу: средняя ошибка калибровки %s п.п., кривых гонок %s", _fmt(win_check["cal_error"], ".2f"),
+             len(win_curves))
     sig_drivers = title_odds.significance(odds_drivers, "driver_id")
     sig_teams = title_odds.significance(odds_teams, "constructor_id")
     deciders = title_odds.deciders(archive)
@@ -297,6 +310,7 @@ def main(argv=None) -> None:
                  "sig_drivers": sig_drivers, "sig_teams": sig_teams,
                  "medals": medals, "heroes": heroes, "scores": start_scores, "waterfall": waterfall,
                  "points": weekend, "odds_drivers": odds_drivers, "odds_teams": odds_teams,
+                 "win": {"curves": win_curves, "check": win_check},
                  "score_checks": score_check, "backtest": title_check, "expect": expect_meta}
 
     graph = build_graph(results, tables["constructors"], qp, rd, pace_pairs, scopes[PERIOD], starts_map)

@@ -93,6 +93,8 @@
 .race-laps-tabs { align-self: flex-start; }
 .race-laps .race-laps-chart { width: 100%; height: 320px; min-width: 0; }
 .race-laps-note { color: var(--text-3); }
+/* шансы на победу по кругам: карточка во всю ширину, как график мест */
+.race-progress-grid .race-win { grid-column: 1 / -1; gap: 10px; }
 
 /* ожидание и факт: три отметки на общей оси мест */
 .race-ev { gap: 10px; }

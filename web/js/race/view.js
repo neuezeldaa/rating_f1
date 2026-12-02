@@ -8,9 +8,10 @@
  * Указатель гонок всех сезонов (победитель, зрелищность, медали) — в общей части data/core.js: DATA.races.
  * Оценка за гонку собирается здесь из оценок групп строки и текущих весов страницы — так же,
  * как рейтинг сезона (F1.engine.weightsFor); в данных лежит только её вариант при весах по умолчанию.
- * «Ход гонки» — места по кругам (ECharts, выделен выбранный пилот или герой), ожидание места
- * по темпу машины и старту (exp_finish) против старта и финиша, разложение изменения места по кругам и индекс зрелищности
- * с медалями; всё это тоже только из файла сезона. «Влияние гонки» — рейтинг сезона, личный
+ * «Ход гонки» — места по кругам (ECharts, выделен выбранный пилот или герой), шансы на победу
+ * после каждого круга, ожидание места по темпу машины и старту (exp_finish) против старта и
+ * финиша, разложение изменения места по кругам и индекс зрелищности с медалями; всё это тоже
+ * только из файла сезона. «Влияние гонки» — рейтинг сезона, личный
  * зачёт и Кубок, F1.5 и шансы на титул до и после этапа; всё считается из файла сезона и общих
  * данных страницы (F1.engine.seasonPath, F1.engine.F15). В конце — свёрнутый блок «Как считается»: что значит
  * каждая часть разбора и чем она проверена; цифры проверок и пороги берутся из meta.race_analysis,
@@ -24,7 +25,7 @@
   const {
     charts, live, failed, releaseCharts, loadSeason, headerBlock, ratingsFor, resultsCard, heroesCard,
     factsCard, lapsCard, expectedCard, spectacleCard, waterfallCard, ratingImpactCard, champImpactCard,
-    f15ImpactCard, oddsImpactCard, methodCard, raceRow, photoNote, routes,
+    f15ImpactCard, oddsImpactCard, winCard, methodCard, raceRow, photoNote, routes,
   } = F1.race;
 
   // Поколение показа: ответ загрузки, начатой прошлым показом, не должен перерисовать новый вид.
@@ -47,10 +48,11 @@
     progress.append(el("h2", "race-section-title", L("Ход гонки", "Race progress")));
     const progressGrid = el("div", "race-grid race-progress-grid");
     const laps = lapsCard(data, race);
+    const win = winCard(data, race);
     const expected = expectedCard(data, race);
     const spectacle = spectacleCard(key, data, race);
     const waterfall = waterfallCard(data, race);
-    for (const card of [laps, expected, spectacle, waterfall]) progressGrid.append(card);
+    for (const card of [laps, win, expected, spectacle, waterfall]) if (card) progressGrid.append(card);
     progress.append(progressGrid);
     view.append(progress);
 
@@ -69,9 +71,9 @@
     view.append(methodCard());
 
     // Графикам нужен настоящий размер: карточки сначала встают в вид, потом рисуем.
-    for (const card of [laps, odds]) if (card && card.init) card.init();
+    for (const card of [laps, win, odds]) if (card && card.init) card.init();
     live.progressSync = () => {
-      for (const card of [laps, expected, waterfall]) if (card.sync) card.sync();
+      for (const card of [laps, win, expected, waterfall]) if (card && card.sync) card.sync();
     };
   }
 
