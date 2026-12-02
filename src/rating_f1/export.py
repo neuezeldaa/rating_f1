@@ -41,7 +41,10 @@ from .race_analysis import (CHARGE_GRID_POS, CLOSE_GAP_S, PHOTO_GAP_S, RACE_GROU
                             SPECTACLE_FEATURES, SPECTACLE_PCT, TURNING_PCT, lap_times)
 from .race_expect import EXPECT_COLS
 from .race_odds import encode_curves
+from .title_odds import ALPHA as TITLE_ALPHA
 from .title_odds import K0 as TITLE_K0
+from .title_odds import K0_TEAMS as TITLE_K0_TEAMS
+from .title_odds import NOISE as TITLE_NOISE
 from .title_odds import SIMS as TITLE_SIMS
 
 STAT_COLS = ["points", "wins", "podiums", "top10", "poles", "fastest_laps", "grand_slams", "dotd",
@@ -433,7 +436,8 @@ def export_races(data: dict) -> dict:
             "calibration": bt["calibration"].to_dict("records"),
             "cal_error": bt["cal_error"], "n": bt["n"],
         },
-        "k0": TITLE_K0, "sims": TITLE_SIMS, "close_gap_s": CLOSE_GAP_S,
+        "k0": TITLE_K0, "k0_teams": TITLE_K0_TEAMS, "alpha": TITLE_ALPHA, "noise": TITLE_NOISE,
+        "sims": TITLE_SIMS, "close_gap_s": CLOSE_GAP_S,
         "medals": {"spectacle_pct": SPECTACLE_PCT, "turning_pct": TURNING_PCT,
                    "photo_gap_s": PHOTO_GAP_S, "charge_grid": CHARGE_GRID_POS},
         "expectation": data.get("expect"),

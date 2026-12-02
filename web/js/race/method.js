@@ -185,18 +185,28 @@
     // 6. Шансы на титул и значимость.
     const sims = finite(analysis.sims) ? int(analysis.sims) : null;
     const k0 = finite(analysis.k0) ? int(analysis.k0) : null;
+    const k0Teams = finite(analysis.k0_teams) ? int(analysis.k0_teams) : null;
+    const noise = finite(analysis.noise) ? num(analysis.noise, 0) : null;
     const odds = [methodText(sims && k0
       ? L(`Остаток сезона разыгрывается ${sims} раз копиями уже прошедших уикендов этого сезона: очки ` +
-        "копируются вместе с соотношениями сил. С вероятностью k0 / (k + k0) очки копии переставляются " +
-        `случайно между стартовавшими — это сжатие к равным шансам с силой k0 = ${k0}, чтобы первая ` +
-        "гонка не решала титул (k — число сыгранных этапов). Значимость этапа — половина суммы изменений " +
-        "шансов всех участников, то есть какая доля шансов сменила владельца.",
+        "копируются вместе с соотношениями сил. Нескольких гонок мало, чтобы знать силу пилотов точно, " +
+        "поэтому в каждом розыгрыше «типичные» уикенды выбираются заново со случайными весами, а к очкам " +
+        `за остаток сезона добавляется шум (около ${noise} очков на уикенд). С вероятностью ` +
+        `k0 / (k + k0) очки копии переставляются случайно между стартовавшими — сжатие к равным шансам ` +
+        `(k0 = ${k0}, в начале сезона сильнее; k — число сыгранных этапов). Кто математически не может ` +
+        "догнать лидера, в расчёт не идёт. Кубок конструкторов считается проще: сжатие " +
+        `k0 = ${k0Teams}, без шума. Значимость этапа — половина суммы изменений шансов всех ` +
+        "участников, то есть какая доля шансов сменила владельца.",
         `The rest of the season is played out ${sims} times with copies of the weekends already held ` +
-        "this season: points are copied together with the balance of power. With probability " +
-        `k0 / (k + k0) the copied points are shuffled randomly among the starters — a shrink towards ` +
-        `equal chances with strength k0 = ${k0}, so the first race does not decide the title (k is the ` +
-        "number of rounds played). The significance of a round is half the sum of all participants' " +
-        "chance changes, i.e. what share of the chances changed hands.")
+        "this season: points are copied together with the balance of power. A few races are too few to " +
+        "know drivers' strength exactly, so each run picks the “typical” weekends anew with random " +
+        `weights, and noise is added to the points over the rest of the season (about ${noise} points ` +
+        "per weekend). With probability k0 / (k + k0) the copied points are shuffled randomly among the " +
+        `starters — a shrink towards equal chances (k0 = ${k0}, stronger at the start of the season; k is ` +
+        "the number of rounds played). Whoever cannot mathematically catch the leader is left out. The " +
+        `constructors' title is simpler: a shrink of k0 = ${k0Teams} without noise. The significance of a ` +
+        "round is half the sum of all participants' chance changes, i.e. what share of the chances " +
+        "changed hands.")
       : L("Остаток сезона разыгрывается копиями уже прошедших уикендов с сжатием к равным шансам; " +
         "значимость этапа — половина суммы изменений шансов всех участников.",
         "The rest of the season is played out with copies of the weekends already held and a shrink " +
