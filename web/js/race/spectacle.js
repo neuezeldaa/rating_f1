@@ -2,7 +2,7 @@
 (function (F1) {
   "use strict";
 
-  const { meta, num, int, pct, ord, monoHead, meter, L, el } = F1.core;
+  const { meta, num, pct, ord, monoHead, L, el } = F1.core;
   const { SPECTACLE_PARTS, finite, medalChip, significanceRank } = F1.race;
 
   // Правило медали — пороги из meta.race_analysis.medals, чтобы текст не расходился с расчётом.
@@ -41,8 +41,10 @@
   }
 
   function spectacleCard(key, data, race) {
-    const card = el("section", "race-card race-spec-card");
-    card.append(el("h3", null, L("Оценка гонки", "Race rating")));
+    const card = el("section", "card race-spec-card");
+    const head = el("div", "card-head");
+    head.append(el("h2", null, L("Зрелищность", "Spectacle")));
+    card.append(head);
     const sp = race.spectacle || {};
     if (sp.index == null) {
       card.append(el("p", "hint muted", L("Индекс зрелищности для этой гонки не посчитан.",
@@ -51,11 +53,8 @@
     }
 
     const top = el("div", "race-spec-top");
-    top.append(el("span", "race-spec-value", num(sp.index, 1)),
-      el("span", "race-spec-of", L("из 100", "of 100")));
+    top.append(el("span", "race-spec-value", num(sp.index, 1)), el("span", "race-spec-of", "/ 100"));
     card.append(top);
-    card.append(meter(sp.index, L(`Зрелищность: ${int(sp.index)} из 100`,
-      `Spectacle: ${int(sp.index)} of 100`)));
 
     const facts = el("div", "race-spec-facts");
     if (sp.pct != null) {
@@ -64,12 +63,12 @@
     }
     const seasonRaces = (data.races || []).filter((item) => item.spectacle && item.spectacle.index != null);
     if (sp.rank != null && seasonRaces.length) {
-      facts.append(el("span", null, L(`Место в сезоне — ${ord(sp.rank)} из ${seasonRaces.length}.`,
-        `In the season: ${ord(sp.rank)} of ${seasonRaces.length}.`)));
+      head.append(el("span", "card-note", L(`${sp.rank}-я из ${seasonRaces.length} в сезоне`,
+        `${ord(sp.rank)} of ${seasonRaces.length} this season`)));
     }
     card.append(facts);
 
-    card.append(monoHead(L("Вклад признаков", "Feature contribution"),
+    card.append(monoHead(L("Составляющая", "Ingredient"),
       L("перцентиль в эпохе", "percentile in the era")));
     const bars = el("div", "race-pct-rows");
     for (const [name, label] of SPECTACLE_PARTS) {
@@ -119,7 +118,7 @@
     } else {
       const list = el("div", "race-medal-list");
       for (const id of medals) {
-        const chip = medalChip(id, "race-medal");
+        const chip = medalChip(id, "medal");
         if (!chip) continue;
         const line = el("div", "race-medal-rule");
         line.append(chip, el("span", null, medalRule(id)));

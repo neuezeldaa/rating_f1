@@ -67,9 +67,8 @@
     for (const f of FEATURES) if (FEATURE_EN[f.id]) f.name = FEATURE_EN[f.id];
   }
   const MINUS = "−";
-  // Три раскладки: три колонки (от 1280 px), одна колонка, телефон (до 640 px) — как в css/layout.css.
+  // Страница рейтинга: три колонки — от 1280 px, уже — одна (как в css/rating.css).
   const DESKTOP = window.matchMedia("(min-width: 1280px)");
-  const MOBILE = window.matchMedia("(max-width: 639px)");
   const SEASON_KEYS = (meta.scopes || []).filter((k) => k !== PERIOD);
   // «Все времена» (1950+, alltime.py) — первая вкладка «Охвата»: та же таблица и карточка, свои группы.
   const EVER = DATA.alltime || {};
@@ -128,7 +127,7 @@
 
   F1.core = Object.assign(F1.core || {}, {
     DATA, meta, drivers, scopes, PERIOD, GROUPS, FEATURES, GROUP_EN, FEATURE_EN, MINUS,
-    DESKTOP, MOBILE, SEASON_KEYS, EVER, EVER_KEY, HAS_EVER, everState, EVER_TOP, DOTD_FROM,
+    DESKTOP, SEASON_KEYS, EVER, EVER_KEY, HAS_EVER, everState, EVER_TOP, DOTD_FROM,
     scopeGroups, mergePart, need,
   });
 })(window.F1 = window.F1 || {});

@@ -3,7 +3,7 @@
   "use strict";
 
   const { meta, num, int, pct, name, plural, teamColor, esc, palette, FONT, L, el } = F1.core;
-  const { charts, live, finite, dropChart, seriesPalette, columns, selectedDriver } = F1.race;
+  const { charts, dropChart, seriesPalette, columns, selectedDriver } = F1.race;
 
   // Пилот на этом круге уже не в гонке (race_odds.MISSING) — линия обрывается.
   const MISSING = 255;
@@ -150,9 +150,9 @@
   function winCard(data, race) {
     const curve = winCurve(data, race);
     if (!curve) return null;
-    const card = el("section", "race-card race-win");
-    const head = el("div", "sec-head");
-    head.append(el("h3", null, L("Шансы на победу по кругам", "Win chances by lap")));
+    const card = el("section", "card race-win");
+    const head = el("div", "card-head");
+    head.append(el("h2", null, L("Шансы на победу по кругам", "Win chances by lap")));
     card.append(head);
     card.append(el("p", "hint", L(
       "Шанс победить после каждого круга — по тому, что известно на этом круге: места, отрывы, темп, " +

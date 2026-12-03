@@ -182,6 +182,32 @@ def f15_problems(data: dict, scopes: dict) -> list[str]:
     return out
 
 
+def calendar_problems(meta: dict) -> list[str]:
+    """Календарь сезона: все этапы по порядку, даты ГГГГ-ММ-ДД по возрастанию, трасса указана.
+
+    Нужен главной странице (ближайшая гонка); у старых данных его нет — тогда проверять нечего.
+    """
+    out = []
+    calendar = meta.get("calendar") or {}
+    for key, rows in calendar.items():
+        scheduled = ((meta.get("season_races") or {}).get(key) or {}).get("scheduled")
+        if scheduled is not None and len(rows) != scheduled:
+            out.append(f"календарь {key}: этапов {len(rows)}, в сезоне {scheduled}")
+        days = []
+        for number, text, circuit in rows:
+            try:
+                if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+                    raise ValueError(text)
+                days.append(date.fromisoformat(text))
+            except ValueError:
+                out.append(f"календарь {key}, этап {number}: дата {text!r} — нужна ГГГГ-ММ-ДД")
+            if not circuit:
+                out.append(f"календарь {key}, этап {number}: нет трассы")
+        if days != sorted(days):
+            out.append(f"календарь {key}: даты этапов идут не по порядку")
+    return out
+
+
 def _index_problems(key: str, rnd: int, drivers: list, winner: str | None, entry: list) -> list[str]:
     """Подиум и дата строки указателя: три пилота сезона, первым победитель, дата ГГГГ-ММ-ДД.
 
@@ -290,7 +316,7 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
     модель лучше «места и отрывов» и откалибрована (win_problems). Файл сезона — не больше
     MAX_RACE_FILE_KB.
     """
-    out = expectation_problems(meta) + win_problems(meta)
+    out = expectation_problems(meta) + win_problems(meta) + calendar_problems(meta)
     season_races = meta.get("season_races") or {}
     folder = Path(folder)
     for key in sorted(k for k in (meta.get("scopes") or []) if k != "all"):
@@ -319,6 +345,7 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
         pos = {name: i for i, name in enumerate(cols)}
         drivers = data.get("drivers") or []
         by_round = {int(e[0]): e for e in entries if e}
+        winner_team = (meta.get("winner_teams") or {}).get(key) or {}
         seen = set()
         for race in races:
             rnd = int(race.get("round") or 0)
@@ -339,6 +366,13 @@ def races_problems(meta: dict, index: dict, folder: Path) -> list[str]:
                         out.append(f"разбор гонок {key}, этап {rnd}: в указателе победитель "
                                    f"{entry[1]}, в файле {winner}")
                     out.extend(_index_problems(key, rnd, drivers, winner, entry))
+                # Команда победителя из meta — та же, что в файле сезона (цвет столбика на странице).
+                teams = data.get("teams") or []
+                tidx = winners[0][pos["team"]] if pos.get("team") is not None else None
+                team = teams[tidx] if isinstance(tidx, int) and 0 <= tidx < len(teams) else None
+                if winner_team and winner_team.get(str(rnd)) != team:
+                    out.append(f"разбор гонок {key}, этап {rnd}: команда победителя "
+                               f"{winner_team.get(str(rnd))}, в файле {team}")
             for r in rows:
                 score = r[pos["score"]] if pos.get("score") is not None else None
                 if score is not None and not (_finite(score) and 0 <= score <= 100):

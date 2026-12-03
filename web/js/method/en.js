@@ -22,7 +22,7 @@
         <tbody>${groupRows}</tbody></table></div>
       <ul>
         <li><strong>Reading the table.</strong> The rating and group scores are on a 0–100 scale, 50 is an average driver.
-          The thin line on the bar is the score range and the small numbers under the place are the range of places:
+          The light band on the bar is the score range; the range of places is in the place tooltip:
           what ${level}% of ${meta.draws} resamples of the rating on randomly redrawn rounds give. “≈” — the order with
           the row above holds in fewer than ${tie}% of resamples. Click a column header to sort, or a driver to open
           the card.</li>

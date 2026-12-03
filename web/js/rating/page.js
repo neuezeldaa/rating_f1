@@ -1,17 +1,18 @@
 /* Рейтинг пилотов F1 — страница rating.html: охват, веса, таблица, карточка пилота и сравнение.
  * В адресе хранится охват, пилот и с кем он сравнивается: #all/max_verstappen, #2026/antonelli,
- * #all/max_verstappen/hamilton. Граф напарников, F1.5, методика и разбор гонки — свои страницы.
+ * #all/max_verstappen/hamilton. Полная карточка пилота, граф напарников, F1.5, методика и разбор
+ * гонки — свои страницы.
  */
 (function (F1) {
   "use strict";
 
   const {
-    $, L, DATA, meta, scopes, EVER, EVER_KEY, everState, DESKTOP, MOBILE, store, start,
+    $, L, DATA, meta, scopes, EVER, EVER_KEY, everState, DESKTOP, store, start,
   } = F1.core;
   const { STORE_KEYS, state, cache, computeScope } = F1.engine;
   const {
     readHash, writeHash, renderHeader, syncScopeSeg, renderWeights, syncWeightLabels, renderScopeNote,
-    renderTable, renderDriver, renderMobileBar, charts, closeSheet,
+    renderTable, renderDriver,
   } = F1.rating;
 
   if (!DATA || !DATA.scopes) {
@@ -30,7 +31,6 @@
     else syncWeightLabels();
     renderTable();
     renderDriver();
-    renderMobileBar();
   }
 
   function render() {
@@ -61,16 +61,15 @@
   const everCountry = (id) => (!id ? null : EVER_COUNTRY_EN[id]
     || id.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "));
 
-  // Панель весов: на большом экране и в листе на телефоне раскрыта, в одной колонке — сворачивается.
+  // Панель весов: на большом экране раскрыта, в одной колонке — сворачивается, чтобы таблица была видна.
   function syncLayout() {
-    $("#weights-panel").open = DESKTOP.matches || MOBILE.matches;
-    if (!MOBILE.matches) closeSheet();
+    $("#weights-panel").open = DESKTOP.matches;
   }
 
   // Экспорт до начального рендера: заглушки в других файлах зовут эти функции уже при первой отрисовке.
   F1.rating = Object.assign(F1.rating || {}, { renderAll, render, EVER_COUNTRY_EN, everCountry, syncLayout });
 
-  // Карточке пилота нужна история по всем сезонам, поэтому догружаются все season/<охват>.
+  // Переключение охвата не должно ждать сеть, поэтому догружаются все season/<охват>.
   start({
     needs: (meta.scopes || []).map((key) => `season/${key}`),
     init() {
@@ -78,16 +77,7 @@
       renderHeader();
       syncLayout();
       render();
-      $("#sheet-backdrop").addEventListener("click", closeSheet);
-      for (const button of document.querySelectorAll("[data-sheet-close]")) button.addEventListener("click", closeSheet);
-      document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeSheet(); });
-      window.addEventListener("resize", () => charts.forEach((c) => c.resize()));
-      for (const query of [DESKTOP, MOBILE]) {
-        query.addEventListener("change", () => {
-          syncLayout();
-          renderDriver();
-        });
-      }
+      DESKTOP.addEventListener("change", syncLayout);
     },
   });
 })(window.F1 = window.F1 || {});

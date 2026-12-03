@@ -1,4 +1,4 @@
-/* Общая шапка и подвал новых страниц: один список разделов, меню на телефоне, переключатель языка. */
+/* Общая шапка и подвал страниц: один список разделов, меню на узком экране, переключатель языка. */
 (function (F1) {
   "use strict";
 
@@ -6,8 +6,7 @@
 
   const SEASON = meta.data_through ? meta.data_through.season : (meta.period ? meta.period[1] : "");
   const HOME = "index.html";
-  // Разделы сайта: у рейтинга, гонок, F1.5, графа и методики свои страницы; главная (текущий
-  // сезон) пока на index.html — он переадресует старые ссылки.
+  // Разделы сайта: у каждого своя страница; главная — текущий сезон на index.html.
   const SECTIONS = [
     { id: "home", label: () => L(`Сезон ${SEASON}`, `Season ${SEASON}`), href: HOME },
     { id: "rating", label: () => L("Рейтинг", "Rating"), href: "rating.html" },
@@ -16,6 +15,8 @@
     { id: "graph", label: () => L("Граф напарников", "Teammate graph"), href: "graph.html" },
     { id: "method", label: () => L("Методика", "Method"), href: "method.html" },
   ];
+  // Страницы без своей ссылки в шапке: карточка пилота живёт внутри раздела «Рейтинг».
+  const INNER = { driver: "driver.html" };
 
   // ?lang=en сохраняется во всех ссылках шапки: английская версия остаётся английской.
   function withLang(href) {
@@ -24,12 +25,13 @@
     return `${path}${path.includes("?") ? "&" : "?"}lang=en${hash ? `#${hash}` : ""}`;
   }
 
-  // Адрес раздела для ссылок с новых страниц: свой #… раздела отбрасывается, берётся переданный.
+  // Адрес раздела или внутренней страницы: свой #… раздела отбрасывается, берётся переданный.
   // Когда раздел переедет на отдельную страницу, поменяется только строка в SECTIONS.
   function sectionHref(id, hash = "") {
     const section = SECTIONS.find((item) => item.id === id);
-    if (!section) return withLang(hash);
-    return withLang(section.href.split("#")[0] + hash);
+    const href = section ? section.href : INNER[id];
+    if (!href) return withLang(hash);
+    return withLang(href.split("#")[0] + hash);
   }
 
   function sectionLink(section, page) {
@@ -42,15 +44,18 @@
   function renderNav() {
     const top = $("#top");
     if (!top) return;  // старая страница: у неё своя шапка с охватом
-    const page = document.documentElement.dataset.page || "";
+    // data-section — раздел, к которому относится внутренняя страница (карточка пилота → «Рейтинг»).
+    const { page = "", section = "" } = document.documentElement.dataset;
+    const active = section || page;
     const brand = el("div", "brand");
-    const home = el("a", "brand-name", L("Рейтинг пилотов F1", "F1 Driver Rating"));
+    const home = el("a", "brand-name");
     home.href = withLang(HOME);
+    home.append(el("span", null, L("Рейтинг пилотов F1", "F1 Driver Rating")));
     brand.append(home);
 
     const links = el("nav", "top-links");
     links.setAttribute("aria-label", L("Разделы", "Sections"));
-    for (const section of SECTIONS) links.append(sectionLink(section, page));
+    for (const item of SECTIONS) links.append(sectionLink(item, active));
     const lang = el("a", "lang-switch");
     lang.id = "lang-switch";
     lang.href = "?lang=en";
@@ -58,12 +63,13 @@
     lang.lang = "en";
     links.append(lang);
 
-    // На телефоне строка ссылок прячется (css/layout.css), а это меню показывается.
+    // Уже 940px: строка ссылок прячется (css/base.css), показывается меню с названием раздела.
     const menu = el("details", "nav-menu");
-    menu.append(el("summary", null, L("☰ Разделы", "☰ Sections")));
+    const current = SECTIONS.find((item) => item.id === active);
+    menu.append(el("summary", null, current ? current.label() : L("Разделы", "Sections")));
     const menuLinks = el("nav", "nav-menu-links");
     menuLinks.setAttribute("aria-label", L("Разделы", "Sections"));
-    for (const section of SECTIONS) menuLinks.append(sectionLink(section, page));
+    for (const item of SECTIONS) menuLinks.append(sectionLink(item, active));
     const menuLang = el("a", "lang-switch");
     menuLinks.append(menuLang);
     menu.append(menuLinks);
@@ -79,7 +85,7 @@
     }
   }
 
-  // Подвал: один и тот же текст на всех страницах (перенесён из js/rating/header.js).
+  // Подвал: один и тот же текст на всех страницах.
   function renderFooter() {
     const footer = $("#footer");
     if (!footer || !meta.data_through) return;

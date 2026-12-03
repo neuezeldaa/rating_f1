@@ -1,14 +1,15 @@
-/* Шапка разбора гонки: выбор сезона и этапа, переходы между гонками, медали и
- * оценка стартов при текущих весах страницы. */
+/* Шапка разбора гонки: возврат к сезону, выбор сезона и этапа, медали и подиум с оценками. */
 (function (F1) {
   "use strict";
 
-  const { DATA, int, plural, gpName, circuitName, LOCALE, L, el } = F1.core;
-  const { CATEGORY, cause, backLink, medalChip, routes } = F1.race;
+  const {
+    DATA, LOCALE, L, circuitName, el, gpName, int, meta, name, num, plural, sectionHref, teamColor, tint,
+  } = F1.core;
+  const { CATEGORY, backLink, cause, columns, medalChip, routes, teamName } = F1.race;
 
-  // ---------- шапка ----------
+  // ---------- переходы ----------
   function seasonSelect(key) {
-    const select = el("select", "race-select");
+    const select = el("select", "select");
     select.setAttribute("aria-label", L("Сезон", "Season"));
     const keys = Object.keys(DATA.races || {}).sort((a, b) => Number(a) - Number(b));
     for (const season of keys) {
@@ -25,10 +26,10 @@
   }
 
   function roundSelect(key, round) {
-    const select = el("select", "race-select race-round");
+    const select = el("select", "select");
     select.setAttribute("aria-label", L("Этап", "Round"));
     for (const [number] of (DATA.races || {})[key] || []) {
-      const option = el("option", null, `${number}. ${gpName(key, number)}`);
+      const option = el("option", null, L(`${number}. ${gpName(key, number)}`, `R${number} · ${gpName(key, number)}`));
       option.value = String(number);
       if (Number(number) === Number(round)) option.selected = true;
       select.append(option);
@@ -38,7 +39,7 @@
   }
 
   function stepButton(symbol, title, enabled, onClick) {
-    const button = el("button", "race-step", symbol);
+    const button = el("button", "step", symbol);
     button.type = "button";
     button.title = title;
     button.setAttribute("aria-label", title);
@@ -56,83 +57,70 @@
   // race — запись из файла сезона или null, пока он грузится: мета и медали тогда не рисуются.
   function headerBlock(key, round, race) {
     const head = el("div", "race-head");
-    head.append(backLink(key));
-
-    const titleLine = el("div", "race-title-line");
-    titleLine.append(el("h2", "race-title", `${gpName(key, round)} ${key}`));
-    head.append(titleLine);
-
-    const meta = [];
-    const date = dateText(race && race.date);
-    if (date) meta.push(date);
-    // В старых выгрузках трасса записана через «_» — приводим к виду F1DB («yas-marina»).
-    if (race && race.circuit) meta.push(circuitName(String(race.circuit).replace(/_/g, "-")));
-    if (race && race.facts && race.facts.laps != null) {
-      meta.push(`${int(race.facts.laps)} ${plural(race.facts.laps,
-        "круг", "круга", "кругов", "lap", "laps")}`);
-    }
-    if (meta.length) head.append(el("p", "race-meta", meta.join(" · ")));
-
-    const controls = el("div", "race-controls");
+    const bar = el("div", "race-bar");
+    const controls = el("div", "picker");
     const rounds = ((DATA.races || {})[key] || []).map(([number]) => number);
     const at = rounds.indexOf(Number(round));
-    controls.append(seasonSelect(key));
-    controls.append(stepButton("‹", L("Предыдущая гонка", "Previous race"), at > 0, () => routes.open(key, rounds[at - 1])));
-    controls.append(roundSelect(key, round));
-    controls.append(stepButton("›", L("Следующая гонка", "Next race"), at >= 0 && at < rounds.length - 1,
-      () => routes.open(key, rounds[at + 1])));
-    head.append(controls);
+    controls.append(seasonSelect(key),
+      stepButton("←", L("Предыдущая гонка", "Previous race"), at > 0, () => routes.open(key, rounds[at - 1])),
+      roundSelect(key, round),
+      stepButton("→", L("Следующая гонка", "Next race"), at >= 0 && at < rounds.length - 1,
+        () => routes.open(key, rounds[at + 1])));
+    bar.append(backLink(key), controls);
+    head.append(bar);
 
+    const title = el("div", "race-title-row");
+    const text = el("div", "page-head-text");
+    const bits = [];
+    const counts = (meta.season_races || {})[key];
+    bits.push(counts && counts.scheduled ? L(`Этап ${round} из ${counts.scheduled}`, `Round ${round} of ${counts.scheduled}`)
+      : L(`Этап ${round}`, `Round ${round}`));
+    // В старых выгрузках трасса записана через «_» — приводим к виду F1DB («yas-marina»).
+    if (race && race.circuit) bits.push(circuitName(String(race.circuit).replace(/_/g, "-")));
+    const date = dateText(race && race.date);
+    if (date) bits.push(date);
+    if (race && race.facts && race.facts.laps != null) {
+      bits.push(`${int(race.facts.laps)} ${plural(race.facts.laps, "круг", "круга", "кругов", "lap", "laps")}`);
+    }
+    text.append(el("span", "eyebrow", bits.join(" · ")), el("h1", "race-title", `${gpName(key, round)} ${key}`));
+    title.append(text);
     if (race && race.medals && race.medals.length) {
       const row = el("div", "race-medals");
       for (const id of race.medals) {
-        const chip = medalChip(id, "race-medal");
+        const chip = medalChip(id, "medal race-medal");
         if (chip) row.append(chip);
       }
-      if (row.childElementCount) head.append(row);
+      if (row.childElementCount) title.append(row);
     }
+    head.append(title);
     return head;
   }
 
-  // ---------- оценка за гонку при текущих весах ----------
-  // T строки — взвешенное среднее z групп (null — группы без данных), затем 50 + 15·(T − μ)/σ
-  // по всем стартам сезона, как балл группы в карточке пилота. Веса страницы — проценты,
-  // для среднего важен только их масштаб, поэтому пересчёт в доли не нужен.
-  function ratingsFor(data, weights) {
-    const groups = data.groups.map((id, i) => [i, Math.max(0, Number(weights[id]) || 0)])
-      .filter(([, weight]) => weight > 0);
-    const tOf = (g) => {
-      if (!g || !groups.length) return null;
-      let sum = 0;
-      let total = 0;
-      for (const [i, weight] of groups) {
-        const value = g[i];
-        if (value == null || !Number.isFinite(value)) continue;
-        sum += weight * value;
-        total += weight;
-      }
-      return total > 0 ? sum / total : null;
-    };
-    const byRound = new Map();
-    const all = [];
-    for (const race of data.races) {
-      const values = (race.g || []).map(tOf);
-      byRound.set(Number(race.round), values);
-      for (const value of values) if (value != null) all.push(value);
-    }
-    const n = all.length;
-    const mean = n ? all.reduce((s, v) => s + v, 0) / n : 0;
-    const sd = n ? Math.sqrt(all.reduce((s, v) => s + (v - mean) ** 2, 0) / n) : 0;
-    return (race) => (byRound.get(Number(race.round)) || []).map((t) => {
-      if (t == null) return null;
-      return Math.max(0, Math.min(100, sd > 0 ? 50 + (15 * (t - mean)) / sd : 50));
+  // Три карточки подиума: место, пилот с командой и стартом, оценка за гонку при текущих весах.
+  function podiumCards(key, data, race, scores) {
+    const C = columns(data);
+    const box = el("div", "race-podium");
+    const medals = ["gold", "silver", "bronze"];
+    race.rows.forEach((row, i) => {
+      const place = row[C.finish];
+      if (!(place >= 1 && place <= 3)) return;
+      const id = data.drivers[row[C.driver]];
+      const team = data.teams[row[C.team]];
+      const color = teamColor(team);
+      const card = el("a", "race-podium-card");
+      card.href = sectionHref("driver", `#${key}/${id}`);
+      card.style.background = tint(color, 0.1);
+      card.style.setProperty("--team", color || "var(--tick)");
+      const who = el("div", "race-podium-who");
+      const grid = row[C.grid] >= 1 ? L(`со старта ${int(row[C.grid])}`, `from P${int(row[C.grid])}`) : L("из боксов", "from the pits");
+      who.append(el("span", "race-podium-name", name(id)), el("span", "race-podium-sub", `${teamName(team)} · ${grid}`));
+      const score = el("div", "race-podium-score");
+      score.append(el("span", "race-podium-val", scores[i] == null ? "—" : num(scores[i], 0)),
+        el("span", "race-podium-label", L("оценка", "race score")));
+      card.append(el("span", `race-podium-pos ${medals[place - 1]}`, int(place)), who, score);
+      box.append(card);
     });
-  }
-
-  function columns(data) {
-    const map = {};
-    data.cols.forEach((name, i) => { map[name] = i; });
-    return map;
+    return box.childElementCount ? box : null;
   }
 
   // Причина схода: конкретная причина из данных, иначе категория.
@@ -143,6 +131,6 @@
   }
 
   F1.race = Object.assign(F1.race || {}, {
-    seasonSelect, roundSelect, stepButton, dateText, headerBlock, ratingsFor, columns, dnfReason,
+    seasonSelect, roundSelect, stepButton, dateText, headerBlock, podiumCards, dnfReason,
   });
 })(window.F1 = window.F1 || {});

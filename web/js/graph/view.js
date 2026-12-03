@@ -1,8 +1,8 @@
-/* Страница графа напарников: раскладка, отрисовка, путь сравнения и список напарников. */
+/* Страница графа напарников: раскладка, отрисовка, путь сравнения и карточка выбранного пилота. */
 (function (F1) {
   "use strict";
 
-  const { $, el, L, LOCALE, drivers, meta, name, num, int, ord, esc, plural, FONT, palette, ramp } = F1.core;
+  const { $, el, L, LOCALE, drivers, meta, name, int, ord, esc, plural, FONT, palette, ramp } = F1.core;
   const {
     state, GRAPH, gNodes, gAdj, edgeKey, surname, reliabilityText, oriented, strongestPath, linkText,
     hopDistances, eqRaces,
@@ -42,11 +42,15 @@
 
     // Раскладка. Вся сеть — готовые координаты; иначе выбранный в центре, напарники — по эллипсу
     // вокруг (чем больше гонок вместе, тем ближе к началу круга), их напарники — по внешнему эллипсу.
+    // Отношение сторон поля: ECharts растягивает граф на весь прямоугольник, поэтому координаты берём
+    // в его пропорции — иначе на узком экране круги становятся овалами.
+    const ratio = Math.max(0.3, (node.clientHeight - 44) / Math.max(1, node.clientWidth - 48)) || 0.64;
     const pos = new Map();
     const anchors = [];
     if (full) {
-      for (const n of GRAPH.nodes) pos.set(n.id, [n.x * 1000, n.y * 700]);
+      for (const n of GRAPH.nodes) pos.set(n.id, [n.x * 1000, n.y * 1000 * ratio]);
     } else {
+      const [w, h] = state.hops === 2 ? [400, 400 * ratio] : [250, 250 * ratio];
       const together = new Map((gAdj.get(sel) || []).map((x) => [x.to, x.edge.races]));
       const ring1 = [...dist].filter(([, d]) => d === 1).map(([id]) => id)
         .sort((a, b) => (together.get(b) || 0) - (together.get(a) || 0));
@@ -55,7 +59,7 @@
       ring1.forEach((id, i) => {
         const a = -Math.PI / 2 + (i / ring1.length) * 2 * Math.PI;
         angle.set(id, a);
-        pos.set(id, [Math.cos(a) * 190, Math.sin(a) * 120]);
+        pos.set(id, [Math.cos(a) * (state.hops === 2 ? 190 : 0.76 * w), Math.sin(a) * (state.hops === 2 ? 190 * ratio : 0.75 * h)]);
       });
       const parent = new Map();
       const ring2 = [...dist].filter(([, d]) => d === 2).map(([id]) => id);
@@ -69,10 +73,9 @@
       ring2.sort((a, b) => angle.get(parent.get(a)) - angle.get(parent.get(b)) || name(a).localeCompare(name(b), LOCALE));
       ring2.forEach((id, i) => {
         const a = -Math.PI / 2 + ((i + 0.5) / ring2.length) * 2 * Math.PI - Math.PI / Math.max(ring1.length, 1);
-        pos.set(id, [Math.cos(a) * 360, Math.sin(a) * 215]);
+        pos.set(id, [Math.cos(a) * 0.9 * w, Math.sin(a) * 0.9 * h]);
       });
       // невидимые углы рамки: масштаб не скачет, когда у пилота один-два напарника
-      const [w, h] = state.hops === 2 ? [400, 240] : [250, 160];
       for (const [x, y] of [[-w, -h], [w, h]]) {
         anchors.push({ id: `anchor${x}`, anchor: true, x, y, symbolSize: 0, silent: true, label: { show: false },
           itemStyle: { opacity: 0 }, tooltip: { show: false } });
@@ -135,7 +138,7 @@
       animation: false,
       textStyle: { fontFamily: FONT },
       tooltip: {
-        backgroundColor: c.surface, borderColor: c.border, textStyle: { color: c.text1, fontSize: 13 },
+        confine: true, backgroundColor: c.surface, borderColor: c.border, textStyle: { color: c.text1, fontSize: 13 },
         formatter: (p) => {
           if (p.dataType === "edge") {
             const e = p.data.edge;
@@ -178,9 +181,11 @@
     graphChart.setOption({ series: [{ zoom }] });
   }
 
-  // Изменение размера окна: файлы рейтинга не видят graphChart, поэтому просят перерисовать через эту функцию.
+  // Изменение размера окна: поле меняет пропорции, поэтому координаты считаются заново.
   function resizeGraph() {
-    if (graphChart) graphChart.resize();
+    if (!graphChart) return;
+    graphChart.resize();
+    drawGraph();
   }
 
   function resetGraph() {
@@ -221,39 +226,47 @@
     }
   }
 
-  function renderMates() {
+  // Карточка выбранного пилота: балл, строка о месте в сети и напарники с долей впереди.
+  const MATES_SHOWN = 7;
+  function renderSelected() {
     const who = graphState.from;
-    const mates = (gAdj.get(who) || []).slice().sort((x, y) => y.edge.races - x.edge.races);
-    $("#graph-mates-title").textContent = who
-      ? L(`Все напарники: ${name(who)} (${mates.length})`, `All teammates: ${name(who)} (${mates.length})`)
-      : L("Напарники", "Teammates");
-    const table = $("#graph-mates");
-    table.replaceChildren();
+    const node = who ? gNodes.get(who) : null;
+    $("#graph-selected-name").textContent = who ? name(who) : "";
+    $("#graph-selected-score").textContent = node ? int(node.rating) : "";
+    $("#graph-selected-note").textContent = node
+      ? L(`напарников ${node.teammates} · надёжность сравнения: ${reliabilityText(node)}`,
+        `teammates ${node.teammates} · comparison reliability: ${reliabilityText(node)}`) : "";
+    const box = $("#graph-mates");
+    box.replaceChildren();
     if (!who) return;
-    const head = el("tr");
-    for (const [title, cls] of [[L("Напарник", "Teammate"), ""], [L("Сезоны", "Seasons"), ""], [L("Гонок", "Races"), "num"],
-      [L("Квала", "Quali"), "num"], [L("Гонки", "Ahead"), "num"], [L("Темп", "Pace"), ""]]) {
-      const th = el("th", cls, title);
-      th.scope = "col";
-      head.append(th);
-    }
-    const thead = el("thead");
-    thead.append(head);
-    const tbody = el("tbody");
-    for (const { to, edge } of mates) {
+    const mates = (gAdj.get(who) || []).slice().sort((x, y) => y.edge.races - x.edge.races);
+    const row = ({ to, edge }) => {
       const o = oriented(edge, who);
-      const row = el("tr");
-      const mate = el("td", null, name(to));
-      if (edge.weak) mate.append(el("span", "badge", L("слабая связь", "weak link")));
-      row.append(mate, el("td", null, edge.seasons.join(", ")), el("td", "num", String(edge.races)),
-        el("td", "num", o.quali ? `${o.quali[0]}:${o.quali[1]}` : "—"),
-        el("td", "num", o.race ? `${o.race[0]}:${o.race[1]}` : "—"),
-        el("td", null, o.pace == null ? "—" : Math.abs(o.pace) < 0.005 ? L("равный", "equal")
-          : L(`${o.pace < 0 ? "быстрее" : "медленнее"} на ${num(Math.abs(o.pace), 2)}%`,
-            `${o.pace < 0 ? "faster" : "slower"} by ${num(Math.abs(o.pace), 2)}%`)));
-      tbody.append(row);
+      const pair = o.race && o.race[0] + o.race[1] > 0 ? o.race : o.quali;
+      const item = el("button", "graph-mate");
+      item.type = "button";
+      item.title = linkText(edge, who, to);
+      const duel = pair && pair[0] + pair[1] > 0
+        ? L(`впереди в ${Math.round((100 * pair[0]) / (pair[0] + pair[1]))}%`, `${Math.round((100 * pair[0]) / (pair[0] + pair[1]))}% ahead`)
+        : "—";
+      const where = `${edge.teams.join(" → ")}, ${edge.seasons.length > 1 ? `${edge.seasons[0]}–${edge.seasons[edge.seasons.length - 1]}` : edge.seasons[0]}`;
+      const label = el("span", "graph-mate-name", name(to));
+      if (edge.weak) label.append(el("span", "badge", L("слабая связь", "weak link")));
+      item.append(label, el("span", "graph-mate-duel", duel), el("span", "graph-mate-where", where),
+        el("span", "graph-mate-races", `${edge.races} ${plural(edge.races, "гонка", "гонки", "гонок", "race")}`));
+      item.addEventListener("click", () => pickDriver(to));
+      return item;
+    };
+    mates.slice(0, MATES_SHOWN).forEach((mate) => box.append(row(mate)));
+    if (mates.length > MATES_SHOWN) {
+      const more = el("button", "link-btn", L(`Ещё напарников: ${mates.length - MATES_SHOWN}`, `${mates.length - MATES_SHOWN} more teammates`));
+      more.type = "button";
+      more.addEventListener("click", () => {
+        more.remove();
+        mates.slice(MATES_SHOWN).forEach((mate) => box.append(row(mate)));
+      });
+      box.append(more);
     }
-    table.append(thead, tbody);
   }
 
   function updateGraph() {
@@ -265,7 +278,7 @@
     }
     drawGraph();
     renderPath();
-    renderMates();
+    renderSelected();
   }
 
   // Показать путь между двумя пилотами; если он уходит за показанные шаги — раскрыть всю сеть.
@@ -293,8 +306,15 @@
       return;
     }
     const s = GRAPH.stats;
-    $("#graph-hint").textContent = L("Сначала — прямые напарники. Раскройте на два шага или всю сеть.",
-      "Showing direct teammates first. Expand to two steps or the full network.");
+    $("#graph-sub").textContent = L(
+      `Сеть ${meta.period[0]}–${meta.period[1]} · ${s.drivers} пилотов · ${s.pairs} пар напарников`,
+      `Network ${meta.period[0]}–${meta.period[1]} · ${s.drivers} drivers · ${s.pairs} teammate pairs`);
+    const scale = $("#graph-scale");
+    if (scale) {
+      const bar = el("span", "ramp");
+      bar.style.background = `linear-gradient(90deg, ${ramp(0.05)}, ${ramp(0.55)}, ${ramp(1)})`;
+      scale.replaceChildren(L("балл", "score"), bar, el("span", "mono", L("выше", "higher")));
+    }
     const hops = $("#graph-hops");
     for (const [value, label] of HOPS) {
       const button = el("button", null, label);
@@ -319,10 +339,10 @@
     }
     const isolated = s.isolated || [];
     const groupsText = isolated.map((g) => g.map(surname).join(L(" и ", " and "))).join("; ");
-    key.append(el("p", "hint", L(`Сеть ${meta.period[0]}–${meta.period[1]}: ${s.drivers} пилотов, ${s.pairs} пар напарников` +
-      (isolated.length ? `; без общих напарников с остальными — ${groupsText}.` : "."),
-      `Network ${meta.period[0]}–${meta.period[1]}: ${s.drivers} drivers, ${s.pairs} teammate pairs` +
-      (isolated.length ? `; no teammates shared with the rest — ${groupsText}.` : "."))));
+    if (isolated.length) {
+      key.append(el("p", "hint", L(`Без общих напарников с остальными — ${groupsText}.`,
+        `No teammates shared with the rest — ${groupsText}.`)));
+    }
 
     const ids = GRAPH.nodes.map((n) => n.id).sort((a, b) => name(a).localeCompare(name(b), LOCALE));
     const none = el("option", null, L("Выберите пилота", "Choose driver"));
@@ -353,7 +373,7 @@
 
 
   F1.graph = Object.assign(F1.graph || {}, {
-    graphState, HOPS, drawGraph, graphView, zoomGraph, resetGraph, renderPath, renderMates, updateGraph,
+    graphState, HOPS, drawGraph, graphView, zoomGraph, resetGraph, renderPath, renderSelected, updateGraph,
     showPath, syncGraph, initGraph, resizeGraph, setPick,
   });
 })(window.F1 = window.F1 || {});

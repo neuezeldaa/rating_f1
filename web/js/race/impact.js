@@ -2,7 +2,7 @@
 (function (F1) {
   "use strict";
 
-  const { num, int, ord, signed, name, L, el } = F1.core;
+  const { num, int, ord, sectionHref, signed, name, teamColor, L, el } = F1.core;
   const { F15, f15Standings, f15Choice } = F1.engine;
   const { pointsText, pointsSigned, finite, teamName, nameWithStripe, columns } = F1.race;
 
@@ -21,29 +21,25 @@
     return `${value} · ${place}`;
   }
 
-  // Одна строка изменения рейтинга: имя, «было → стало», изменение балла.
+  // Одна строка изменения рейтинга: имя, «было → стало», изменение балла; места — в подсказке.
   function addMoveRow(box, item) {
-    const row = el("div", "race-move");
-    row.title = L("Балл и место до и после этапа", "Score and place before and after the round");
-    row.append(nameWithStripe(name(item.id), item.team));
-    const scores = el("span", "race-move-scores");
-    scores.append(
-      el("span", "race-move-before", scorePlace(item.before, item.beforeRank)),
-      el("span", "race-move-arrow", " → "),
-      el("span", "race-move-after", scorePlace(item.after, item.afterRank)));
-    const delta = el("span", "race-delta");
-    if (item.delta == null) {
-      delta.classList.add("flat");
-      delta.textContent = "—";
-    } else if (Math.abs(item.delta) < 0.05) {
-      delta.classList.add("flat");
-      delta.textContent = "=";
-    } else {
-      const up = item.delta > 0;
-      delta.classList.add(up ? "up" : "down");
-      delta.textContent = `${up ? "▲" : "▼"} ${signed(item.delta, 1)}`;
+    const row = el("a", "move-row");
+    row.href = sectionHref("driver", `#${item.season}/${item.id}`);
+    row.title = L(`Балл и место: ${scorePlace(item.before, item.beforeRank)} → ${scorePlace(item.after, item.afterRank)}`,
+      `Score and place: ${scorePlace(item.before, item.beforeRank)} → ${scorePlace(item.after, item.afterRank)}`);
+    const stripe = el("span", "stripe");
+    const color = teamColor(item.team);
+    if (color) stripe.style.background = color;
+    const delta = el("span", "move-delta");
+    if (item.delta == null) delta.textContent = "—";
+    else if (Math.abs(item.delta) < 0.05) delta.textContent = "=";
+    else {
+      delta.classList.add(item.delta > 0 ? "up" : "down");
+      delta.textContent = signed(item.delta, 1);
     }
-    row.append(scores, delta);
+    row.append(stripe, el("span", "move-name", name(item.id)),
+      el("span", "move-from", `${finite(item.before) ? num(item.before, 1) : "—"} → ${finite(item.after) ? num(item.after, 1) : "—"}`),
+      delta);
     box.append(row);
   }
 
@@ -51,12 +47,11 @@
   // весах (F1.engine.seasonPath); поэтому в начале сезона гонок мало и изменения крупнее.
   function ratingImpactCard(data, race, path) {
     const C = columns(data);
-    const card = el("section", "race-card race-impact-rating");
-    card.append(el("h3", null, L("Рейтинг сезона: до и после этапа", "Season rating: before and after the round")));
-    card.append(el("p", "hint", L("Балл — как в рейтинге сезона при текущих весах. В начале сезона гонок " +
-      "мало, поэтому изменения больше.",
-      "The score is the same as in the season rating at the current weights. Early in the season there " +
-      "are few races, so changes are larger.")));
+    const card = el("section", "card race-impact-rating");
+    const head = el("div", "card-head");
+    head.append(el("h2", null, L("Влияние на рейтинг", "Rating impact")),
+      el("span", "card-note", L("балл сезона до → после", "season score before → after")));
+    card.append(head);
 
     const index = roundIndex(path, race.round);
     if (!path || index < 0) {
@@ -81,7 +76,7 @@
       const afterRank = ranks ? ranks[index] : 0;
       const beforeRank = index > 0 && ranks ? ranks[index - 1] : 0;
       const delta = finite(before) && finite(after) ? after - before : null;
-      items.push({ id, team: driverTeam.get(id), after, before, afterRank, beforeRank, delta });
+      items.push({ id, season: data.season, team: driverTeam.get(id), after, before, afterRank, beforeRank, delta });
     }
 
     const rows = el("div", "race-moves");
@@ -214,8 +209,8 @@
 
   function champImpactCard(data, race) {
     const C = columns(data);
-    const card = el("section", "race-card race-champ");
-    card.append(el("h3", null, L("Личный зачёт и Кубок", "Championship and Cup")));
+    const card = el("section", "card race-champ");
+    card.append(el("h2", null, L("Личный зачёт и Кубок", "Championship and Cup")));
     const medals = race.medals || [];
     if (medals.includes("title")) {
       card.append(el("p", "race-decided", L("В этой гонке решился титул.",
@@ -235,8 +230,8 @@
   function f15ImpactCard(key, race) {
     const season = F15 && F15.seasons ? F15.seasons[String(key)] : null;
     if (!season) return null;
-    const card = el("section", "race-card race-f15");
-    card.append(el("h3", null, L("F1.5: до и после этапа", "F1.5: before and after the round")));
+    const card = el("section", "card race-f15");
+    card.append(el("h2", null, L("F1.5: до и после этапа", "F1.5: before and after the round")));
     const excluded = f15Choice.get(String(key)) || new Set(season.top || []);
     const excludedNames = [...excluded].map(teamName);
     card.append(el("p", "hint", excludedNames.length

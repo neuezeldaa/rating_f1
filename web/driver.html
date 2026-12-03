@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru" data-page="driver" data-section="rating">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title data-en="Driver card — F1 Driver Rating">Карточка пилота — Рейтинг пилотов F1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/driver.css">
+  <script src="js/core/errors.js"></script>
+</head>
+<body>
+  <div class="page">
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на узком экране — меню) -->
+    <header class="top" id="top"></header>
+
+    <main class="page-main driver-main">
+      <!-- Охват и пилот — в адресе: #2026/max_verstappen, #all/hamilton (js/driver/page.js) -->
+      <div class="driver-bar">
+        <a class="link-btn" id="driver-back" href="rating.html"></a>
+        <div class="picker">
+          <select id="driver-scope" aria-label="Охват" data-en-aria="Scope"></select>
+          <button type="button" class="step" id="driver-up" title="Пилот выше" aria-label="Пилот выше"
+            data-en-title="Driver above" data-en-aria="Driver above">↑</button>
+          <select id="driver-pick" aria-label="Пилот" data-en-aria="Driver"></select>
+          <button type="button" class="step" id="driver-down" title="Пилот ниже" aria-label="Пилот ниже"
+            data-en-title="Driver below" data-en-aria="Driver below">↓</button>
+        </div>
+      </div>
+
+      <section class="driver-hero" id="driver-hero" aria-live="polite"></section>
+
+      <div class="driver-cols">
+        <section class="card" id="driver-groups" aria-labelledby="driver-groups-title"></section>
+        <div class="driver-col">
+          <section class="card" id="driver-path" aria-labelledby="driver-path-title"></section>
+          <section class="card" id="driver-duel" aria-labelledby="driver-duel-title"></section>
+        </div>
+      </div>
+
+      <!-- По гонкам (сезон) или по сезонам (период): плитки -->
+      <section class="driver-tiles" id="driver-races" aria-labelledby="driver-races-title"></section>
+
+      <!-- Биография, история сезонов, признаки, дождь и трассы (js/driver/more.js) -->
+      <div class="driver-more" id="driver-more"></div>
+    </main>
+
+    <footer id="footer"></footer>
+  </div>
+
+  <!-- Части, из которых модули считают при загрузке (graph → gNodes), — до кода страницы -->
+  <script src="data/core.js"></script>
+  <script src="data/graph.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/i18n.js"></script>
+  <script src="js/core/data.js"></script>
+  <script src="js/core/format.js"></script>
+  <script src="js/core/blocks.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/nav.js"></script>
+  <script src="js/core/page.js"></script>
+  <script src="js/engine/weights.js"></script>
+  <script src="js/engine/scope.js"></script>
+  <script src="js/engine/graph.js"></script>
+  <script src="js/engine/races.js"></script>
+  <script src="js/rating/names.js"></script>
+  <script src="js/rating/details.js"></script>
+  <script src="js/rating/h2h.js"></script>
+  <script src="js/driver/common.js"></script>
+  <script src="js/driver/view.js"></script>
+  <script src="js/driver/more.js"></script>
+  <script src="js/driver/page.js"></script>
+</body>
+</html>

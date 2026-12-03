@@ -7,24 +7,25 @@
   <title data-en="Methodology — F1 Driver Rating">Методика — Рейтинг пилотов F1</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/sections.css">
-  <link rel="stylesheet" href="css/layout.css">
   <script src="js/core/errors.js"></script>
 </head>
 <body>
   <div class="page">
-    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на узком экране — меню) -->
     <header class="top" id="top"></header>
 
     <main class="page-main">
-      <h1 data-en="Methodology">Методика</h1>
-      <!-- Полный текст открыт сразу: кнопки «Полная методика» здесь нет (js/method/page.js) -->
-      <section class="method" id="method" aria-labelledby="method-title">
-        <div class="sec-head">
-          <h2 id="method-title" data-en="How the score is built">Как строится балл</h2>
+      <div class="page-head">
+        <div class="page-head-text">
+          <span class="eyebrow" data-en="How the score is built">Как строится балл</span>
+          <h1 data-en="Methodology">Методика</h1>
         </div>
+      </div>
+      <!-- Полный текст открыт сразу: кнопки «Полная методика» здесь нет (js/method/page.js) -->
+      <section class="method" id="method" aria-label="Методика" data-en-aria="Methodology">
         <div class="method-cards" id="method-cards"></div>
         <div class="method-body" id="method-body"></div>
       </section>

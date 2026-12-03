@@ -1,21 +1,25 @@
-/* Общие блоки карточки пилота: полосы групп, одна фраза о пилоте, фото и внешняя ссылка.
+/* Общие блоки карточки пилота: полосы групп, плитка пилота, одна фраза, фото и внешняя ссылка.
  * Зависят только от ядра (разметка, перевод, числа), поэтому живут в core и годятся
- * и для полной карточки рейтинга (js/rating/card-more.js), и для короткой карточки главной.
+ * и для страницы пилота (js/driver/), и для карточки рейтинга, и для короткой карточки главной.
  */
 (function (F1) {
   "use strict";
 
-  const { el, monoHead, L, int } = F1.core;
+  const { el, monoHead, L, drivers, int, tint, teamColor, codeOf } = F1.core;
 
   // Балл группы относительно среднего пилота (50): вправо — выше, влево — ниже.
   // zero — группы с нулевым весом (в итог не идут): их подписи приглушены.
-  function groupBars(groups, scores, zero) {
+  // opts: head — заголовок (null — без него), mate — баллы напарника (отметка на шкале),
+  // ranks — место группы среди пилотов охвата (подпись справа).
+  function groupBars(groups, scores, zero, opts = {}) {
     const block = el("div", "block");
-    block.append(monoHead(L("По группам", "By group"), L("к среднему (50)", "vs average (50)")));
+    if (opts.head !== null) {
+      block.append(monoHead(L("По группам", "By group"), opts.head || L("к среднему (50)", "vs average (50)")));
+    }
     for (const g of groups) {
       const v = scores[g.id];
       if (v == null) continue;
-      const row = el("div", `gbar${zero.has(g.id) ? " zero" : ""}`);
+      const row = el("div", `gbar${zero.has(g.id) ? " zero" : ""}${opts.ranks ? " ranked" : ""}`);
       row.title = (g.about ? `${g.name}: ${g.about}` : g.name) +
         (zero.has(g.id) ? L(" (сейчас в итог не входит)", " (not in the total now)") : "");
       const d = Math.max(-50, Math.min(50, v - 50));
@@ -26,7 +30,14 @@
       fill.style.left = `${d >= 0 ? 50 : 50 + d}%`;
       fill.style.width = `${Math.abs(d)}%`;
       track.append(fill);
+      if (opts.mate && opts.mate[g.id] != null) {
+        const mark = el("span", "gmate");
+        mark.style.left = `${Math.max(0, Math.min(100, opts.mate[g.id]))}%`;
+        mark.title = `${opts.mateName || L("Напарник", "Teammate")}: ${int(opts.mate[g.id])}`;
+        track.append(mark);
+      }
       row.append(el("span", "gname", g.name), track, el("span", "gval", int(v)));
+      if (opts.ranks) row.append(el("span", "grank", opts.ranks[g.id] || ""));
       block.append(row);
     }
     return block;
@@ -78,5 +89,28 @@
     return { img, credit };
   }
 
-  F1.core = Object.assign(F1.core || {}, { groupBars, summaryText, extLink, MEDIA, FILE_PAGE, photoBlock });
+  // Плитка пилота: тон команды, полоска и код из трёх букв, поверх — фото. Фото не загрузилось —
+  // остаётся код. Возвращает плитку и подпись об авторстве фото (её показывают под шапкой карточки).
+  function driverTile(id, who, team, photo, className) {
+    const color = teamColor(team);
+    const tile = el("div", `dtile${className ? ` ${className}` : ""}`);
+    tile.style.setProperty("--team", color || "var(--tick)");
+    tile.style.background = tint(color, 0.18);
+    tile.style.borderColor = tint(color, 0.45);
+    // Пилоты «Всех времён» есть не во всех данных сайта: у них код — начало фамилии.
+    const code = drivers[id] ? codeOf(id) : String(who).split(" ").slice(-1)[0].slice(0, 3).toUpperCase();
+    tile.append(el("span", "dtile-code", code));
+    const shot = photoBlock(photo, who);
+    if (shot) {
+      shot.img.className = "dtile-photo";
+      tile.classList.add("with-photo");
+      tile.prepend(shot.img);
+      shot.img.addEventListener("error", () => tile.classList.remove("with-photo"));
+    }
+    return { tile, credit: shot ? shot.credit : null };
+  }
+
+  F1.core = Object.assign(F1.core || {}, {
+    groupBars, summaryText, extLink, MEDIA, FILE_PAGE, photoBlock, driverTile,
+  });
 })(window.F1 = window.F1 || {});

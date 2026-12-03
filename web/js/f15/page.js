@@ -2,9 +2,9 @@
 (function (F1) {
   "use strict";
 
-  const { $, el, need, start, sectionHref } = F1.core;
+  const { $, el, need, start } = F1.core;
   const { state, F15, f15Choice } = F1.engine;
-  const { renderF15, setPick } = F1.f15;
+  const { renderF15 } = F1.f15;
 
   // Сезоны F1.5 — от новых к старым: список сезона начинается с последнего.
   const SEASONS = Object.keys(F15.seasons || {}).sort((a, b) => Number(b) - Number(a));
@@ -70,9 +70,6 @@
       select.value = initial;
       state.scope = initial;
       renderF15();
-      setPick((id) => {
-        location.href = sectionHref("rating", `#${state.scope}/${id}`);
-      });
       select.addEventListener("change", () => choose(select.value));
       // Кнопка «Вернуть как по правилу» — как на старой странице: выбор команд сезона сбрасывается.
       $("#f15-reset").addEventListener("click", () => {

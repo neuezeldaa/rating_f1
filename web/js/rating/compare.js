@@ -1,10 +1,10 @@
-/* Сравнение двух пилотов в карточке: выбор пары, вклад групп, различия и история сезонов. */
+/* Сравнение двух пилотов в карточке: выбор пары, вклад групп, главные различия и связь через напарников. */
 (function (F1) {
   "use strict";
 
-  const { $, FEATURES, L, LOCALE, drivers, el, int, monoHead, name, ord, pct, plural, sectionHref, signed } = F1.core;
+  const { $, FEATURES, L, LOCALE, drivers, el, int, monoHead, name, ord, plural, sectionHref, signed } = F1.core;
   const { computeScope, eqRaces, gAdj, gNodes, linkText, share, state, strongestPath, surname } = F1.engine;
-  const { featureValue, writeHash } = F1.rating;
+  const { featureValue, pairLabels, writeHash } = F1.rating;
   const renderDriver = (...args) => F1.rating.renderDriver(...args);
 
   // ---------- сравнение двух пилотов в карточке ----------
@@ -21,12 +21,6 @@
       const select = card.querySelector(".compare select");
       if (select) select.focus();
     }
-  }
-
-  // Подписи пары для легенд: фамилии, а если они совпадают (Шумахеры, Ферстаппены) — полные имена.
-  function pairLabels(a, b) {
-    const [sa, sb] = [surname(a), surname(b)];
-    return sa === sb ? [name(a), name(b)] : [sa, sb];
   }
 
   function compareBlock(id, current, other) {
@@ -196,69 +190,7 @@
     return wrap;
   }
 
-  function historyTable(history) {
-    const wrap = el("div", "table-wrap");
-    const table = el("table", "mini");
-    const head = el("tr");
-    for (const [title, cls] of [[L("Сезон", "Season"), ""], [L("Место", "Place"), "num"], [L("Рейтинг", "Rating"), "num"],
-      [L("ЧМ", "WDC"), "num"], [L("Победы", "Wins"), "num"], [L("Подиумы", "Podiums"), "num"]]) {
-      const th = el("th", cls, title);
-      th.scope = "col";
-      head.append(th);
-    }
-    const thead = el("thead");
-    thead.append(head);
-    const tbody = el("tbody");
-    for (const { season, e } of history.slice().reverse()) {
-      const tr = el("tr");
-      const first = el("td", null, String(season));
-      first.append(el("span", "sub", e.teams.join(" → ")));
-      const place = el("td", "num", e.rankNow ?? "—");
-      if (e.rankBand && e.rankBand[0] !== e.rankBand[1]) place.append(el("span", "sub", `${e.rankBand[0]}–${e.rankBand[1]}`));
-      const rating = el("td", "num", int(e.score));
-      if (e.band) rating.append(el("span", "sub", `${int(e.band[0])}–${int(e.band[1])}`));
-      tr.append(first, place, rating,
-        el("td", "num", e.standing ? `${e.standing}${e.champion ? " ★" : ""}` : "—"),
-        el("td", "num", int(e.stats.wins)), el("td", "num", int(e.stats.podiums)));
-      tbody.append(tr);
-    }
-    table.append(thead, tbody);
-    wrap.append(table);
-    return wrap;
-  }
-
-  function teammateBlock({ season, e }) {
-    const tm = e.tm;
-    const block = el("div", "block");
-    block.append(monoHead(L(`Против напарника, ${season}`, `Vs teammate, ${season}`)));
-    const mates = (e.teammates || []).map(name).join(", ") || "—";
-    const band = `${Math.round(100 * tm.strength[1])}–${Math.round(100 * tm.strength[2])}%`;
-    const lines = [
-      L(`Напарники: ${mates}.`, `Teammates: ${mates}.`),
-      L(`Шанс обыграть среднего пилота в такой же машине (квала, темп и финиш вместе): ${pct(tm.strength[0])} ` +
-        `(интервал ${band}).`,
-        `Chance to beat an average driver in the same car (qualifying, pace and finish together): ${pct(tm.strength[0])} ` +
-        `(interval ${band}).`),
-      L(`Квала относительно среднего пилота в такой же машине: ${signed(tm.quali_s[0], 2)} с на 90-секундном круге.`,
-        `Qualifying vs an average driver in the same car: ${signed(tm.quali_s[0], 2)} s on a 90-second lap.`),
-    ];
-    if (tm.pace_s) {
-      lines.push(L(`Темп в гонке относительно среднего пилота в такой же машине: ${signed(tm.pace_s[0], 2)} с на круге.`,
-        `Race pace vs an average driver in the same car: ${signed(tm.pace_s[0], 2)} s per lap.`));
-    }
-    if (tm.h2h_quali) {
-      const score = `${tm.h2h_quali[0]}:${tm.h2h_quali[1] - tm.h2h_quali[0]}`;
-      lines.push(L(`Квалификации с напарником: ${score}.`, `Qualifying vs teammate: ${score}.`));
-    }
-    if (tm.h2h_race) {
-      const score = `${tm.h2h_race[0]}:${tm.h2h_race[1] - tm.h2h_race[0]}`;
-      lines.push(L(`Гонки с напарником (кто выше на финише): ${score}.`, `Races vs teammate (who finished ahead): ${score}.`));
-    }
-    for (const line of lines) block.append(el("p", "hint", line));
-    return block;
-  }
-
   F1.rating = Object.assign(F1.rating || {}, {
-    setCompare, pairLabels, compareBlock, compareResult, historyTable, teammateBlock,
+    setCompare, compareBlock, compareResult,
   });
 })(window.F1 = window.F1 || {});

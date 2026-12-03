@@ -44,6 +44,18 @@ def test_property_calls_are_not_caught(tmp_path):
     assert webstatic.problems(web) == []
 
 
+def test_undeclared_call_after_spread_is_caught(tmp_path):
+    """«...missing()» — вызов функции, а «app.missing()» — обращение к свойству."""
+    web = make_web(tmp_path, {"index.html": page("app.js"),
+                              "app.js": "(function () { const app = { x() {} }; app.x(); "
+                                        "const all = { ...missing(), a: 1 }; return all; })();"})
+    assert "app.js" in found(web) and "missing" in found(web)
+    fine = make_web(tmp_path / "fine", {"index.html": page("app.js"),
+                                        "app.js": "(function () { function own() { return {}; } "
+                                                  "const all = { ...own() }; return all; })();"})
+    assert webstatic.problems(fine) == []
+
+
 def test_string_comment_and_regex_are_not_caught(tmp_path):
     web = make_web(tmp_path, {"index.html": page("app.js"),
                               "app.js": '(function () {\n'

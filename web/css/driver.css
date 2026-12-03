@@ -1,0 +1,124 @@
+/* Страница пилота: герой, группы с отметкой напарника, ход сезона, дуэль, плитки гонок и подробности. */
+.driver-main { gap: 24px; padding-top: 24px; }
+.driver-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.driver-bar .picker { flex-wrap: wrap; }
+
+/* ---------- герой ---------- */
+.driver-hero {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px; padding: 26px clamp(16px, 2.4vw, 30px); background: var(--surface); border: 1px solid var(--line-2); border-radius: 18px;
+}
+.driver-hero::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--team, var(--tick)); }
+.driver-who { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; min-width: 0; }
+.driver-who-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1 1 260px; }
+.driver-who h1 { font-size: clamp(34px, 4vw, 52px); line-height: 0.95; }
+.driver-team { font-size: 14px; color: var(--text-3); }
+.driver-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.dtile.big { width: 120px; height: 146px; padding: 12px; border-radius: 14px; flex-direction: column; align-items: flex-start; justify-content: space-between; }
+.dtile.big .dtile-code { font-size: 40px; line-height: 0.9; }
+.dtile.big.with-photo .dtile-code { font-size: 22px; }
+.dtile-team {
+  position: relative; z-index: 1; max-width: 100%; font: 500 10px var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-2); text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.driver-score { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-width: 0; }
+.driver-numbers { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.driver-rank, .driver-value { display: flex; flex-direction: column; gap: 4px; }
+.driver-value { align-items: flex-end; }
+.driver-label { font-size: 12px; color: var(--muted); }
+.driver-rank-val { font: 700 condensed 56px/0.9 var(--cond); }
+.driver-rank-of { font-size: 22px; color: var(--muted); }
+.driver-score-val { font: 600 56px/0.9 var(--mono); letter-spacing: -0.04em; }
+.meter.big { height: 10px; border-radius: 5px; }
+.meter.big .fill { border-radius: 5px; background: var(--accent-soft); }
+.meter.big .mid { top: -5px; bottom: -5px; }
+.meter.big .band { top: -4px; bottom: -4px; border-radius: 4px; }
+.driver-note { font-size: 13px; line-height: 1.5; color: var(--muted); }
+.driver-links { display: flex; gap: 4px 18px; flex-wrap: wrap; }
+
+/* ---------- две колонки ---------- */
+.driver-cols, .driver-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; align-items: start; }
+.driver-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.driver-cols .block { gap: 10px; }
+.driver-summary { padding-top: 12px; border-top: 1px solid var(--line); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.chart-legend-item { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 4px; border-radius: 2px; background: var(--accent-soft); }
+.swatch.mate { background: var(--text-3); }
+.swatch.avg { width: 1px; height: 10px; background: var(--muted); }
+.swatch.win, .swatch.podium, .swatch.out { width: 8px; height: 8px; border-radius: 50%; }
+.swatch.win { background: var(--gold); }
+.swatch.podium { background: var(--silver); }
+.swatch.out { background: var(--negative); }
+.swatch.mateline { height: 2px; background: var(--disabled); }
+.swatch.band { background: rgba(75, 143, 232, 0.35); height: 8px; }
+
+/* ---------- график ---------- */
+.line-wrap { padding-left: 28px; }
+.line-chart { position: relative; height: 190px; margin-top: 8px; }
+.line-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.line-svg .edge { stroke: rgba(255, 255, 255, 0.06); }
+.line-svg .mid { stroke: var(--tick); stroke-dasharray: 2 2; }
+.line-svg .main { fill: none; stroke: var(--accent-soft); stroke-width: 2.5; stroke-linejoin: round; }
+.line-svg .mate { fill: none; stroke: var(--disabled); stroke-width: 1.5; }
+.line-svg .band { fill: rgba(75, 143, 232, 0.16); stroke: none; }
+.line-axis { position: absolute; left: -28px; transform: translateY(-50%); font: 11px var(--mono); color: var(--muted); }
+.line-dot {
+  position: absolute; width: 6px; height: 6px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+a.line-dot:hover { box-shadow: 0 0 0 4px rgba(110, 163, 236, 0.35); }
+.line-dot.win, .line-dot.podium, .line-dot.out { width: 9px; height: 9px; }
+.line-dot.win { background: var(--gold); }
+.line-dot.podium { background: var(--silver); }
+.line-dot.out { background: var(--negative); }
+.line-ticks { position: relative; height: 18px; margin-top: 8px; font: 10px var(--mono); color: var(--muted); }
+.line-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.line-ticks span:first-child { transform: none; }
+.line-ticks span:last-child { transform: translateX(-100%); }
+
+/* ---------- дуэль ---------- */
+.h2h-row { display: grid; grid-template-columns: minmax(96px, 130px) minmax(0, 1fr) 54px; gap: 12px; align-items: center; font-size: 13px; color: var(--text-2); }
+.h2h-row .hname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h2h-row .duel { height: 10px; border-radius: 5px; }
+.h2h-row .hval { font: 600 13px var(--mono); text-align: right; color: var(--text-1); }
+
+/* ---------- плитки ---------- */
+.driver-tiles { display: flex; flex-direction: column; gap: 14px; }
+.driver-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.driver-tile {
+  display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 9px; border-radius: 8px; text-decoration: none; color: var(--text-1);
+  background: var(--surface); border-top: 2px solid var(--grid);
+}
+a.driver-tile:hover { background: var(--sheet); color: var(--text-1); }
+.driver-tile-code { font: 500 10px var(--mono); color: var(--muted); }
+.driver-tile-val { font: 700 condensed 20px/1 var(--cond); }
+.driver-tile-sub { font: 11px var(--mono); color: var(--text-3); min-height: 14px; }
+.driver-tile.points { border-top-color: var(--bar); }
+.driver-tile.podium { border-top-color: var(--silver); }
+.driver-tile.podium .driver-tile-val { color: var(--text-2); }
+.driver-tile.win { border-top-color: var(--gold); background: rgba(201, 162, 39, 0.1); }
+.driver-tile.win .driver-tile-val { color: var(--gold); }
+.driver-tile.out { border-top-color: var(--negative); }
+.driver-tile.out .driver-tile-val { font-size: 15px; line-height: 20px; color: var(--negative); }
+.driver-tile.none { opacity: 0.5; }
+
+/* ---------- подробности: биография, признаки, дождь ---------- */
+.bio p { color: var(--text-3); font-size: 13px; line-height: 1.5; }
+.bio .bio-source { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.bio-text.clamped { display: -webkit-box; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.bio-more { font-size: 12px; color: var(--accent-soft); background: none; border: 0; padding: 2px 0 0; }
+.features { display: grid; gap: 16px; }
+.feature-group h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; }
+.feature-group h4 span:last-child { font-family: var(--mono); }
+.feature { display: grid; grid-template-columns: minmax(0, 1fr) 76px 90px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
+.feature .fname { color: var(--text-3); }
+.feature .fvalue { text-align: right; font: 12px var(--mono); }
+.incidents { margin-top: 6px; display: grid; gap: 2px; }
+.incidents p { font-size: 12px; color: var(--text-2); }
+.incidents .muted, .conditions .muted { color: var(--muted); }
+.conditions { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 639px) {
+  .gbar.ranked { grid-template-columns: minmax(84px, 110px) minmax(0, 1fr) 28px 44px; gap: 8px; }
+  .h2h-row { grid-template-columns: 96px minmax(0, 1fr) 50px; }
+}

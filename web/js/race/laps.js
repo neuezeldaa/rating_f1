@@ -138,9 +138,9 @@
   }
 
   function lapsCard(data, race) {
-    const card = el("section", "race-card race-laps");
-    const head = el("div", "sec-head");
-    head.append(el("h3", null, L("Как менялись позиции", "Positions by lap")));
+    const card = el("section", "card race-laps");
+    const head = el("div", "card-head");
+    head.append(el("h2", null, L("Как менялись позиции", "Positions by lap")));
     card.append(head);
     const pos = (race.laps && race.laps.pos) || [];
     const gap = (race.laps && race.laps.gap) || [];

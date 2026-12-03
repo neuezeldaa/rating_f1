@@ -1,11 +1,10 @@
-/* Панель весов: готовые наборы, свои ползунки, подписи и пояснения к охвату. */
+/* Панель весов: готовые наборы с мини-столбиками, свои ползунки, подписи и пояснения к охвату. */
 (function (F1) {
   "use strict";
 
   const { $, EVER, EVER_KEY, L, PERIOD, el, meta, monoHead, plural, scopeGroups, scopes } = F1.core;
-  const { DRAWS, PRESETS, state, weightShares, weightsFor } = F1.engine;
-  const groupName = (...args) => F1.rating.groupName(...args);
-  const openSheet = (...args) => F1.rating.openSheet(...args);
+  const { PRESETS, defaultWeights, state, weightShares, weightsFor } = F1.engine;
+  const { groupName } = F1.rating;
   const renderAll = (...args) => F1.rating.renderAll(...args);
 
   // ---------- веса: готовые наборы и свои ползунки ----------
@@ -18,6 +17,23 @@
   function presetLabel() {
     if (state.custom) return L("Свои веса", "Custom weights");
     return (PRESETS.find((p) => p.id === state.preset) || PRESETS[0]).name;
+  }
+
+  // Мини-столбики: вес каждой группы охвата в наборе (высота — доля от самой весомой группы).
+  function presetBars(preset, key) {
+    const box = el("span", "preset-bars");
+    box.title = L("Вес каждой группы", "Weight of each group");
+    box.setAttribute("aria-hidden", "true");
+    const w = preset.w || defaultWeights(key === PERIOD);
+    const groups = scopeGroups(key);
+    const max = Math.max(...groups.map((g) => w[g.id] || 0)) || 1;
+    for (const g of groups) {
+      const value = w[g.id] || 0;
+      const bar = el("span", value > 0 ? null : "zero");
+      bar.style.height = `${Math.max(2, (22 * value) / max)}px`;
+      box.append(bar);
+    }
+    return box;
   }
 
   function renderWeights() {
@@ -74,7 +90,9 @@
       const button = el("button", "preset");
       button.type = "button";
       button.setAttribute("aria-pressed", String(on));
-      button.append(el("span", "preset-name", preset.name), el("span", "preset-note", preset.note));
+      const text = el("span", "preset-text");
+      text.append(el("span", "preset-name", preset.name), el("span", "preset-note", preset.note));
+      button.append(text, presetBars(preset, key));
       button.addEventListener("click", () => applyPreset(preset.id));
       presets.append(button);
       const chip = el("button", null, preset.name);
@@ -89,7 +107,9 @@
     customChip.addEventListener("click", () => {
       state.weightTab = "custom";
       renderWeights();
-      openSheet("weights");
+      const panel = $("#weights-panel");
+      panel.open = true;  // на телефоне панель весов свёрнута: раскрываем её вместе с ползунками
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     chips.append(customChip);
 
@@ -132,6 +152,7 @@
   function syncWeightLabels() {
     if (state.scope === EVER_KEY) return;
     $("#weights-summary").textContent = presetLabel();
+    $("#ranking-eyebrow").textContent = `${L("Веса", "Weights")}: ${presetLabel()}`;
     const custom = document.querySelector('#weight-tabs [data-tab="custom"]');
     if (custom) custom.textContent = L("Свои", "Custom") + (state.custom ? " ●" : "");
     const chips = document.querySelectorAll("#preset-chips button");
@@ -161,11 +182,9 @@
       `${span} · ${pool} drivers with ${min}+ races`);
     $("#ranking-title").textContent = ever ? L("Рейтинг всех времён", "All-time ranking")
       : isPeriod ? L("Общий рейтинг", "Overall ranking") : L(`Рейтинг сезона ${key}`, `${key} season ranking`);
-    const banded = !ever && DRAWS[key];
-    $("#ranking-legend").textContent = L(
-      "Полоса — балл 0–100" + (banded ? " · тонкая линия — вилка" : "") + " · засечка — средний пилот (50)",
-      "Bar = score 0–100" + (banded ? " · whisker = likely range" : "") + " · tick = average driver (50)");
-    const notes = [];
+    if (ever) $("#ranking-eyebrow").textContent = L("Веса постоянные", "Fixed weights");
+    const notes = [L("Полоса — балл 0–100, светлая полоса — вилка, засечка — средний пилот (50).",
+      "Bar — score 0–100, light band — likely range, tick — average driver (50).")];
     if (!ever && !isPeriod) {
       const races = meta.season_races[key];
       if (races && races.completed < races.scheduled) {
@@ -182,6 +201,6 @@
   }
 
   F1.rating = Object.assign(F1.rating || {}, {
-    applyPreset, presetLabel, renderWeights, syncWeightLabels, renderScopeNote,
+    applyPreset, presetLabel, presetBars, renderWeights, syncWeightLabels, renderScopeNote,
   });
 })(window.F1 = window.F1 || {});

@@ -1,33 +1,17 @@
-/* Таблица рейтинга: строки охвата и «Всех времён», сортировка и выбор пилота. */
+/* Таблица рейтинга: строки охвата и «Всех времён», тёплые ячейки групп, сортировка и выбор пилота. */
 (function (F1) {
   "use strict";
 
   const {
-    $, DESKTOP, EN, EVER, EVER_KEY, EVER_TOP, GROUP_EN, L, MOBILE, PERIOD, el, everState, int, meta, name,
+    $, DESKTOP, EN, EVER, EVER_KEY, EVER_TOP, L, PERIOD, el, everState, int, meta, meter, name,
     plural, ramp, scopeGroups, scopes, teamColor,
   } = F1.core;
   const { DRAWS, TIE_P, TOP_N, computeScope, defaultWeights, isDefaultWeights, share, state } = F1.engine;
-  const { writeHash } = F1.rating;
+  const { ABBR, groupName, writeHash } = F1.rating;
   const everCountry = (...args) => F1.rating.everCountry(...args);
   const renderDriver = (...args) => F1.rating.renderDriver(...args);
-  const renderMobileBar = (...args) => F1.rating.renderMobileBar(...args);
 
-  // ---------- таблица рейтинга ----------
-  // Короткие подписи: три буквы — в шапке цветной полосы, подлиннее — на осях профиля.
-  const ABBR = EN
-    ? { results: "Res", above_car: "Car", quali: "Qua", pace: "Pac", racecraft: "Rcr", clean: "Cln", teammate: "Tm",
-      dotd: "Fan", career: "Crr" }
-    : { results: "Рез", above_car: "Маш", quali: "Ква", pace: "Тмп", racecraft: "Брб", clean: "Акк", teammate: "Нап",
-      dotd: "ГД", career: "Кар" };
-  const SHORT = EN ? {
-    results: "Results", above_car: "Above car", quali: "Quali", pace: "Pace", racecraft: "Racecraft",
-    clean: "Clean", teammate: "Teammate", dotd: "Fan vote", career: "Career",
-  } : {
-    results: "Результ.", above_car: "Над маш.", quali: "Квала", pace: "Темп", racecraft: "Борьба",
-    clean: "Аккур.", teammate: "Напарник", dotd: "Гонщ. дня", career: "Карьера",
-  };
-  const groupName = (g) => (EN && GROUP_EN[g.id] ? GROUP_EN[g.id][0] : g.name);
-
+  // ---------- строки ----------
   // Места при «Сбалансированном» наборе — чтобы показать, кого текущие веса подняли или опустили.
   const baseRankCache = new Map();
   function baseRanks(key) {
@@ -41,7 +25,7 @@
   // Строки таблицы для обычного охвата: сортировка, стрелки ▲▼, вилки.
   function scopeView() {
     const key = state.scope;
-    const { entries } = computeScope(key);
+    const { entries, w } = computeScope(key);
     const groups = scopeGroups(key);
     if (!["score", ...groups.map((g) => `g:${g.id}`)].includes(state.sort)) state.sort = "score";
     const value = (e) => (state.sort === "score" ? e.score : e.s[state.sort.slice(2)] ?? -1);
@@ -69,6 +53,7 @@
     }));
     return {
       rows, groups, stats: [], sort: state.sort, top: TOP_N, expanded: state.expanded, selected: state.driver,
+      zero: new Set(groups.filter((g) => !((w[g.id] || 0) > 0)).map((g) => g.id)),
       setSort: (id) => { state.sort = id; renderTable(); },
       toggle: () => { state.expanded = !state.expanded; },
       select: (id) => selectDriver(id),
@@ -96,29 +81,25 @@
     }));
     return {
       rows, groups, stats, sort: everState.sort, top: EVER_TOP, expanded: everState.expanded, selected: everState.open,
+      zero: new Set(),
       setSort: (id) => { everState.sort = id; renderTable(); },
       toggle: () => { everState.expanded = !everState.expanded; },
-      select: (id) => { everState.open = id; renderTable(); renderDriver(); renderMobileBar(); writeHash(); },
+      select: (id) => { everState.open = id; renderTable(); renderDriver(); writeHash(); revealCard(); },
       hidden: 0,
     };
   }
 
-  function renderTable() {
-    const ever = state.scope === EVER_KEY;
-    const view = ever ? everView() : scopeView();
-    const { rows, groups, stats } = view;
-    const cells = groups.length + stats.length;
-    const strip = `repeat(${cells}, minmax(0, 1fr))`;
-
-    // Шапка: сортировка — по баллу, по группе или (все времена) по счётчику.
+  // ---------- шапка таблицы ----------
+  // Сортировка: балл, группа или (все времена) счётчик. Повторное нажатие возвращает порядок по баллу.
+  function renderHead(view, ever, strip) {
     const head = $("#ranking-head");
     head.replaceChildren();
     const sorter = (label, id, title) => {
       const button = el("button", null, label);
       button.type = "button";
-      if (title) button.title = title;
+      button.title = title || "";
       if (view.sort === id) button.setAttribute("aria-sort", "descending");
-      button.addEventListener("click", () => view.setSort(id));
+      button.addEventListener("click", () => view.setSort(view.sort === id ? "score" : id));
       return button;
     };
     const cell = (cls, child) => {
@@ -135,19 +116,114 @@
         `“≈” — the order with the row above holds in fewer than ${Math.round(100 * TIE_P)}% of resamples. ` +
         `Hover a place for its range in ${level}% of resamples.`);
     }
-    const deltaHead = cell("h-delta", "");
-    if (!ever) {
-      deltaHead.title = L("▲▼ — на сколько мест пилот выше или ниже, чем при «Сбалансированном» наборе весов",
-        "▲▼ — how many places the driver gains or loses versus the Balanced weights");
-    }
     const heatHead = cell("h-heat");
     heatHead.style.gridTemplateColumns = strip;
-    for (const g of groups) heatHead.append(sorter(ABBR[g.id] || g.name.slice(0, 3), `g:${g.id}`, g.about ? `${g.name}: ${g.about}` : g.name));
-    for (const [id, label, title] of stats) heatHead.append(sorter(label, id, title));
-    head.append(rankHead, deltaHead, cell("h-driver", L("Пилот", "Driver")),
+    for (const g of view.groups) {
+      const title = (g.about ? `${g.name}: ${g.about}` : g.name) + L(" — сортировать по этой группе", " — sort by this group");
+      heatHead.append(sorter(ABBR[g.id] || g.name.slice(0, 3), `g:${g.id}`, title));
+    }
+    for (const [id, label, title] of view.stats) heatHead.append(sorter(label, id, title));
+    const print = cell("h-print", L("Профиль", "Profile"));
+    print.title = L("Высота столбика — балл группы", "Height of each bar — group score");
+    head.append(rankHead, cell("h-driver", L("Пилот", "Driver")),
       cell("h-score", sorter(L("Балл", "Score"), "score",
         L("0–100: 50 — средний пилот, +15 за каждое стандартное отклонение", "0–100: 50 is an average driver, +15 per standard deviation"))),
-      heatHead);
+      cell("h-bar"), heatHead, print);
+    const sortNote = $("#ranking-legend");
+    const group = view.groups.find((g) => view.sort === `g:${g.id}`);
+    sortNote.textContent = group
+      ? L(`Сортировка: «${group.name}» · нажмите ещё раз, чтобы вернуть`, `Sorted by ${group.name.toLowerCase()} · click again to reset`)
+      : L("Нажмите на группу, чтобы отсортировать по ней", "Click a group to sort by it");
+  }
+
+  // ---------- ячейки строки ----------
+  function rankCell(r) {
+    const rank = el("span", "c-rank");
+    rank.setAttribute("role", "cell");
+    if (r.tie) {
+      const tie = el("span", "tie", "≈");
+      tie.title = r.tie;
+      rank.append(tie);
+    }
+    rank.append(String(r.rank ?? "—"));
+    if (r.rankTitle) rank.title = r.rankTitle;
+    return rank;
+  }
+
+  function driverCell(r) {
+    const driver = el("div", "c-driver");
+    driver.setAttribute("role", "cell");
+    const stripe = el("span", "stripe");
+    const color = teamColor(r.team);
+    if (color) stripe.style.background = color;
+    const button = el("button", "dname", r.name);
+    button.type = "button";
+    driver.append(stripe, button);
+    if (r.delta) {
+      const places = Math.abs(r.delta);
+      const delta = el("span", `delta-inline ${r.delta > 0 ? "up" : "down"}`, r.delta > 0 ? `▲${r.delta}` : `▼${places}`);
+      delta.title = L(`${places} ${plural(places, "место", "места", "мест")} ${r.delta > 0 ? "вверх" : "вниз"} ` +
+        "относительно «Сбалансированного» набора",
+        `${places} ${plural(places, "", "", "", "place")} ${r.delta > 0 ? "up" : "down"} vs Balanced`);
+      driver.append(delta);
+    }
+    driver.append(el("span", "dteams", r.sub));
+    driver.title = `${r.name} · ${r.sub}`;
+    return driver;
+  }
+
+  function barCell(r) {
+    const cell = el("div", "c-bar");
+    cell.setAttribute("role", "cell");
+    const label = L(`Балл ${Math.round(r.score)} из 100`, `Score ${Math.round(r.score)} of 100`) +
+      (r.band ? L(`, вилка ${int(r.band[0])}–${int(r.band[1])}`, `, range ${int(r.band[0])}–${int(r.band[1])}`) : "");
+    const bar = meter(r.score, label, r.band);
+    if (r.band) bar.title = L(`Вилка балла ${int(r.band[0])}–${int(r.band[1])}`, `Score range ${int(r.band[0])}–${int(r.band[1])}`);
+    cell.append(bar);
+    return cell;
+  }
+
+  // Ячейки групп: цвет — балл относительно показанных пилотов. На узком экране — столбики.
+  function heatCells(r, view, range, strip) {
+    const heat = el("div", "c-heat");
+    heat.setAttribute("role", "cell");
+    heat.style.gridTemplateColumns = strip;
+    const print = el("div", "c-print");
+    print.setAttribute("role", "cell");
+    for (const g of view.groups) {
+      const v = r.s[g.id];
+      const [lo, hi] = range[g.id];
+      const t = v == null || !(hi > lo) ? 0 : (v - lo) / (hi - lo);
+      const dim = view.zero.has(g.id);
+      const color = dim ? "var(--control)" : ramp(0.08 + 0.92 * t);
+      const title = `${g.name}: ${v == null ? "—" : int(v)}`;
+      const sorted = view.sort === `g:${g.id}` ? " sorted" : "";
+      const box = el("span", `cell${sorted}`, v == null ? "—" : int(v));
+      box.style.background = color;
+      box.style.color = dim ? "var(--disabled)" : t > 0.6 ? "#0b0c0e" : t > 0.35 ? "#ffffff" : "#cfccc6";
+      if (t > 0.85 && !dim) box.style.fontWeight = "600";
+      box.title = title;
+      heat.append(box);
+      const bar = el("span", sorted.trim());
+      bar.style.height = `${v == null ? 0 : Math.max(8, v)}%`;
+      bar.style.background = color;
+      bar.title = title;
+      print.append(bar);
+    }
+    (r.stats || []).forEach((v, i) => {
+      const box = el("span", "cell stat", String(v));
+      box.title = `${view.stats[i][2]}: ${v}`;
+      heat.append(box);
+    });
+    return [heat, print];
+  }
+
+  function renderTable() {
+    const ever = state.scope === EVER_KEY;
+    const view = ever ? everView() : scopeView();
+    const { rows, groups, stats } = view;
+    const strip = `repeat(${groups.length + stats.length}, minmax(0, 1fr))`;
+    renderHead(view, ever, strip);
 
     // Свёрнутая таблица: первые строки; выбранный пилот остаётся виден, даже если он ниже.
     let shown = rows;
@@ -157,7 +233,6 @@
       pinned = rows.slice(view.top).find((r) => r.id === view.selected) || null;
     }
     const visible = pinned ? [...shown, pinned] : shown;
-    // Цвет ячейки — балл группы относительно показанных пилотов.
     const range = {};
     for (const g of groups) {
       const values = visible.map((r) => r.s[g.id]).filter((v) => v != null);
@@ -171,83 +246,17 @@
       const row = el("div", `rank-row${r.id === view.selected ? " selected" : ""}${r.eligible ? "" : " ineligible"}`);
       row.setAttribute("role", "row");
       row.dataset.id = r.id;
-
-      const rank = el("span", "c-rank");
-      rank.setAttribute("role", "cell");
-      if (r.tie) {
-        const tie = el("span", "tie", "≈");
-        tie.title = r.tie;
-        rank.append(tie);
-      }
-      rank.append(String(r.rank ?? "—"));
-      if (r.rankTitle) rank.title = r.rankTitle;
-
-      const deltaText = r.delta > 0 ? `▲${r.delta}` : r.delta < 0 ? `▼${-r.delta}` : "";
-      const deltaClass = r.delta > 0 ? " up" : r.delta < 0 ? " down" : "";
-      const delta = el("span", `c-delta${deltaClass}`, deltaText);
-      delta.setAttribute("role", "cell");
-      if (deltaText) {
-        delta.title = L(`${Math.abs(r.delta)} ${plural(Math.abs(r.delta), "место", "места", "мест")} ` +
-          `${r.delta > 0 ? "вверх" : "вниз"} относительно «Сбалансированного» набора`,
-          `${Math.abs(r.delta)} ${plural(Math.abs(r.delta), "", "", "", "place")} ${r.delta > 0 ? "up" : "down"} vs Balanced`);
-      }
-
-      const driver = el("div", "c-driver");
-      driver.setAttribute("role", "cell");
-      const stripe = el("span", "stripe");
-      const color = teamColor(r.team);
-      if (color) stripe.style.background = color;
-      const button = el("button", "dname", r.name);
-      button.type = "button";
-      driver.append(stripe, button, el("span", `delta-inline${deltaClass}`, deltaText), el("span", "dteams", r.sub));
-      driver.title = `${r.name} · ${r.sub}`;
-
       const value = el("span", "c-val", int(r.score));
       value.setAttribute("role", "cell");
-      const barCell = el("div", "c-bar");
-      barCell.setAttribute("role", "cell");
-      const bar = el("div", "sbar");
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", L(`Балл ${Math.round(r.score)} из 100`, `Score ${Math.round(r.score)} of 100`) +
-        (r.band ? L(`, вилка ${int(r.band[0])}–${int(r.band[1])}`, `, range ${int(r.band[0])}–${int(r.band[1])}`) : ""));
-      const fill = el("div", "fill");
-      fill.style.width = `${Math.max(0, Math.min(100, r.score))}%`;
-      bar.append(fill, el("div", "tick"));
-      if (r.band) {
-        const whisker = el("div", "whisker");
-        whisker.style.left = `${r.band[0]}%`;
-        whisker.style.width = `${Math.max(0, r.band[1] - r.band[0])}%`;
-        bar.append(whisker);
-        bar.title = L(`Вилка балла ${int(r.band[0])}–${int(r.band[1])}`, `Score range ${int(r.band[0])}–${int(r.band[1])}`);
-      }
-      barCell.append(bar);
-
-      const heat = el("div", "c-heat");
-      heat.setAttribute("role", "cell");
-      heat.style.gridTemplateColumns = strip;
-      for (const g of groups) {
-        const v = r.s[g.id];
-        const [lo, hi] = range[g.id];
-        const t = v == null || !(hi > lo) ? 0 : (v - lo) / (hi - lo);
-        const box = el("span", "cell", v == null ? "—" : int(v));
-        box.style.background = ramp(t);
-        box.style.color = t > 0.55 ? "#0b0c0e" : "#cfccc6";
-        if (t > 0.85) box.style.fontWeight = "600";
-        box.title = `${g.name}: ${v == null ? "—" : int(v)}`;
-        heat.append(box);
-      }
-      (r.stats || []).forEach((v, i) => {
-        const box = el("span", "cell stat", String(v));
-        box.title = `${stats[i][2]}: ${v}`;
-        heat.append(box);
-      });
-
-      row.append(rank, delta, driver, value, barCell, heat);
+      row.append(rankCell(r), driverCell(r), value, barCell(r), ...heatCells(r, view, range, strip));
       row.addEventListener("click", () => view.select(r.id));
       body.append(row);
     }
+    renderFoot(view, ever, rows);
+  }
 
-    // Под таблицей: «Показать всех» (вместо галочки над таблицей) и шкала цветной полосы.
+  // Под таблицей: «Показать всех» и шкала цвета ячеек.
+  function renderFoot(view, ever, rows) {
     const more = $("#table-more");
     more.replaceChildren();
     if (rows.length > view.top) {
@@ -281,26 +290,26 @@
     }
     const legend = $("#heat-legend");
     legend.replaceChildren(
-      el("span", null, L("Балл группы относительно показанных пилотов", "Group score, relative to this field")),
+      el("span", null, L("Балл группы среди показанных", "Group score, relative to this field")),
       el("span", "mono", L("ниже", "low")), el("span", "ramp"), el("span", "mono", L("выше", "high")));
     legend.querySelector(".ramp").style.background = `linear-gradient(90deg, ${ramp(0)}, ${ramp(0.5)}, ${ramp(1)})`;
   }
 
-  // options.scroll = false — не прокручивать к карточке (клик по графу не должен уводить страницу вверх).
-  function selectDriver(id, options = {}) {
+  // В одной колонке карточка стоит под таблицей — прокрутим к ней.
+  function revealCard() {
+    if (!DESKTOP.matches) $("#driver").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function selectDriver(id) {
     if (id !== state.driver) state.compare = null;
     state.driver = id;
     renderTable();  // в свёрнутой таблице выбранный пилот может быть ниже топа — дорисуем его строку
     renderDriver();
-    renderMobileBar();
     writeHash();
-    // одна колонка (планшет): карточка под таблицей — прокрутим к ней; на телефоне она открывается листом
-    if (options.scroll !== false && !DESKTOP.matches && !MOBILE.matches) {
-      $("#driver").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    revealCard();
   }
 
   F1.rating = Object.assign(F1.rating || {}, {
-    ABBR, SHORT, groupName, baseRankCache, baseRanks, scopeView, everView, renderTable, selectDriver,
+    baseRankCache, baseRanks, scopeView, everView, renderTable, selectDriver,
   });
 })(window.F1 = window.F1 || {});

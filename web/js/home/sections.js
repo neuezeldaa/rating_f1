@@ -1,4 +1,4 @@
-/* Главная: короткие карточки-ссылки на все разделы сайта. */
+/* Главная: карточки-ссылки на все разделы сайта. */
 (function (F1) {
   "use strict";
 
@@ -10,7 +10,7 @@
       note: () => L("Рейтинг каждого сезона с 1996 года и «Все времена» с 1950-го.",
         "Every season since 1996 and the all-time list since 1950.") },
     { id: "races", hash: "", title: () => L("Гонки", "Races"),
-      note: () => L("Плитки этапов сезона и разбор каждой гонки: ход, итоги, влияние.",
+      note: () => L("Гонки сезона и разбор каждой: ход, итоги, влияние.",
         "Season rounds and a full analysis of every race: progress, results, impact.") },
     { id: "f15", hash: "", title: () => L("F1.5", "F1.5"),
       note: () => L("Чемпионат без топ-команд: кто был лучшим из остальных.",
@@ -23,18 +23,19 @@
         "How the rating is calculated, how it is checked and where its limits are.") },
   ];
 
-  // Карточки-ссылки: заголовок раздела и строка пояснения.
+  // Карточки-ссылки: номер, заголовок раздела и строка пояснения.
   function renderSections() {
     const box = $("#home-sections");
     if (!box) return;
     box.replaceChildren();
-    for (const section of SECTIONS) {
+    SECTIONS.forEach((section, i) => {
       const card = el("a", "home-section");
       card.href = sectionHref(section.id, section.hash);
-      card.append(el("span", "home-section-title", section.title()),
+      card.append(el("span", "home-section-num", String(i + 1).padStart(2, "0")),
+        el("span", "home-section-title", section.title()),
         el("span", "home-section-note", section.note()));
       box.append(card);
-    }
+    });
   }
 
   F1.home = Object.assign(F1.home || {}, { renderSections });

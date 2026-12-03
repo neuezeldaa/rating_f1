@@ -7,39 +7,52 @@
   <title data-en="F1.5 — F1 Driver Rating">F1.5 — Рейтинг пилотов F1</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/sections.css">
-  <link rel="stylesheet" href="css/layout.css">
   <script src="js/core/errors.js"></script>
 </head>
 <body>
   <div class="page">
-    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на узком экране — меню) -->
     <header class="top" id="top"></header>
 
     <main class="page-main">
-      <h1 data-en="F1.5">F1.5</h1>
       <!-- Список сезонов и адрес (#<сезон>) собирает js/f15/page.js -->
-      <div class="f15-season">
-        <label class="hint" for="f15-season" data-en="Season">Сезон</label>
-        <select id="f15-season" aria-label="Сезон" data-en-aria="Season"></select>
+      <div class="page-head">
+        <div class="page-head-text">
+          <span class="eyebrow" id="f15-sub"></span>
+          <h1 data-en="F1.5">F1.5</h1>
+          <p class="page-lead" id="f15-hint"></p>
+        </div>
+        <label class="picker"><span data-en="Season">Сезон</span>
+          <select id="f15-season" aria-label="Сезон" data-en-aria="Season"></select></label>
       </div>
 
-      <section class="f15-card" id="f15" aria-labelledby="f15-title" hidden>
-        <div class="sec-head">
-          <h2 id="f15-title" data-en="F1.5: the championship without the top teams">F1.5: чемпионат без топ-команд</h2>
-          <button type="button" class="link-btn" id="f15-reset" data-en="Back to the rule" hidden>Вернуть как по правилу</button>
-        </div>
-        <p class="hint" id="f15-hint"></p>
-        <div class="f15-teams" id="f15-teams" role="group" aria-label="Команды: нажмите, чтобы исключить или вернуть"
-          data-en-aria="Teams: press to exclude or bring back"></div>
-        <p class="hint f15-rule" id="f15-rule"></p>
+      <div class="f15" id="f15" hidden>
+        <section class="card" aria-labelledby="f15-title">
+          <div class="card-head">
+            <h2 id="f15-title" data-en="Where the cut falls">Где проходит граница</h2>
+            <span class="card-note" data-en="Official constructors' points · click a team to exclude it or bring it back">Официальные очки Кубка · нажмите на команду, чтобы исключить или вернуть</span>
+          </div>
+          <div class="f15-teams" id="f15-teams" role="group" aria-label="Команды: нажмите, чтобы исключить или вернуть"
+            data-en-aria="Teams: press to exclude or bring back"></div>
+          <div class="f15-rule-row">
+            <p class="card-note" id="f15-rule"></p>
+            <button type="button" class="link-btn" id="f15-reset" data-en="Back to the rule" hidden>Вернуть как по правилу</button>
+          </div>
+        </section>
+
+        <section class="f15-best" aria-labelledby="f15-best-title">
+          <h2 class="sec-title" id="f15-best-title" data-en="Best of the rest">Лучшие из остальных</h2>
+          <div class="f15-podium" id="f15-podium"></div>
+        </section>
+
         <div class="f15-tables">
-          <div class="table-wrap"><table id="f15-drivers"></table></div>
-          <div class="table-wrap"><table id="f15-cons"></table></div>
+          <section class="f15-table" id="f15-drivers" role="table" aria-label="Пилоты F1.5" data-en-aria="F1.5 drivers"></section>
+          <section class="f15-table" id="f15-cons" role="table" aria-label="Команды F1.5" data-en-aria="F1.5 teams"></section>
         </div>
-      </section>
+      </div>
     </main>
 
     <footer id="footer"></footer>

@@ -1,15 +1,12 @@
-/* Общее разбора гонки: загрузка файла сезона, состояние вида (графики, выделенный
- * пилот, пересборка карточек), переходы между видами страницы и помощники, которыми
- * пользуются карточки. */
+/* Общее разбора гонки: состояние вида (графики, выделенный пилот, пересборка карточек), переходы
+ * между видами страницы и помощники, которыми пользуются карточки. Файлы сезонов грузит
+ * js/engine/races.js. */
 (function (F1) {
   "use strict";
 
-  const { drivers, meta, num, int, ord, name, gpName, dateRu, teamColor, MINUS, L, el } = F1.core;
-  const { F15 } = F1.engine;
+  const { drivers, num, int, ord, name, gpName, dateRu, roundTag, shareBar, teamColor, MINUS, L, el } = F1.core;
+  const { F15, columns } = F1.engine;
 
-  // Загрузка файлов сезонов: идущие (сезон → ждущие колбэки) и неудавшиеся.
-  const loading = new Map();
-  const failed = new Set();
   // Графики ECharts этого вида: освобождаем при смене гонки и при закрытии вида.
   const charts = [];
   // График шансов на титул в открытой карточке (его пересобирает переключатель «пилоты / команды»).
@@ -132,9 +129,9 @@
     return box;
   }
 
-  // Ссылка «← Сезон <год>»: возвращает к рейтингу сезона через routes.close страницы.
+  // Ссылка «← Гонки <год>»: возвращает к списку гонок сезона через routes.close страницы.
   function backLink(key) {
-    const link = el("a", "race-back", L(`← Сезон ${key}`, `← Season ${key}`));
+    const link = el("a", "link-btn race-back", L(`← Гонки ${key}`, `← Races of ${key}`));
     link.href = `#${key}`;
     link.addEventListener("click", (event) => {
       event.preventDefault();
@@ -192,53 +189,46 @@
     return box;
   }
 
-  // Строка гонки: номер (место в рейтинге гонок или этап), подиум, название и дата, победитель,
-  // «2. … · 3. …», оценка с полосой и медали. Нажатие — onOpen(). Нужна и «Гонкам сезона» на
-  // race.html, и «Последним гонкам» главной.
-  function raceRow(key, row, number, onOpen) {
+  // Строка гонки: номер (место в рейтинге гонок или этап), подиум, название с датой, победитель с
+  // «2. … · 3. …», медали и оценка с полосой. Вся строка — ссылка на разбор.
+  function raceRow(key, row, number) {
     const [round, winner, spectacle, , medals, podium, date] = row;
-    const race = el("button", "races-row");
-    race.type = "button";
-    race.addEventListener("click", () => onOpen());
+    const race = el("a", "races-row");
+    race.href = `#${key}/${round}`;
     race.append(el("span", "races-place", number == null ? "—" : int(number)));
 
-    const crew = el("div", "races-podium");
+    const crew = el("div", "podium-photos");
     for (let place = 0; place < 3; place += 1) crew.append(podiumPhoto(row, place));
     race.append(crew);
 
     const main = el("div", "races-main");
     const title = el("div", "races-title");
-    title.append(el("span", "races-gp", gpName(key, round)));
-    if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      title.append(el("span", "races-date", dateRu(date)));
-    }
+    const when = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? ` · ${dateRu(date)}` : "";
+    title.append(el("span", "races-gp", gpName(key, round)),
+      el("span", "races-date", `${roundTag(round)}${when}`));
     main.append(title);
     const winnerName = winner ? name(winner) : L("победитель неизвестен", "winner unknown");
-    main.append(el("span", "races-winner", winnerName));
+    const line = el("span", "races-winner", winnerName);
     const others = [1, 2].map((place) => {
       const id = (podium && podium[place]) || null;
       return id ? `${place + 1}. ${name(id)}` : null;
     }).filter(Boolean);
-    if (others.length) main.append(el("span", "races-rest", others.join(" · ")));
+    if (others.length) line.append(el("span", "races-rest", ` · ${others.join(" · ")}`));
+    main.append(line);
     race.append(main);
+
+    const chips = el("div", "races-medals");
+    for (const id of medals || []) {
+      const chip = medalChip(id, "medal");
+      if (chip) chips.append(chip);
+    }
+    race.append(chips);
 
     const spec = el("div", "races-spec");
     spec.title = spectacle == null ? L("Зрелищность: нет данных", "Spectacle: no data")
       : L(`Зрелищность: ${num(spectacle, 1)} из 100`, `Spectacle: ${num(spectacle, 1)} of 100`);
-    spec.append(el("span", "races-spec-val", spectacle == null ? "—" : num(spectacle, 1)));
-    const bar = el("div", "races-bar");
-    const fill = el("span");
-    fill.style.width = `${spectacle == null ? 0 : Math.max(0, Math.min(100, spectacle))}%`;
-    bar.append(fill);
-    spec.append(bar);
+    spec.append(el("span", "races-spec-val", spectacle == null ? "—" : num(spectacle, 1)), shareBar(spectacle));
     race.append(spec);
-
-    const chips = el("div", "races-medals");
-    for (const id of medals || []) {
-      const chip = medalChip(id, "races-medal");
-      if (chip) chips.append(chip);
-    }
-    race.append(chips);
 
     race.setAttribute("aria-label", L(`Разбор гонки: этап ${round}, ${gpName(key, round)}, ` +
       `победитель ${winnerName}`, `Race analysis: round ${round}, ${gpName(key, round)}, ` +
@@ -253,39 +243,9 @@
       "Photos — Wikimedia Commons; the author and licence are in each photo's tooltip."));
   }
 
-  // ---------- загрузка файла сезона ----------
-  function loadSeason(key, done) {
-    if (window.F1_RACES && window.F1_RACES[key]) {
-      done(true);
-      return;
-    }
-    if (failed.has(key)) {
-      done(false);
-      return;
-    }
-    if (loading.has(key)) {
-      loading.get(key).push(done);
-      return;
-    }
-    loading.set(key, [done]);
-    const version = (meta && meta.generated_at) || "";
-    const script = document.createElement("script");
-    // ?v= — тот же номер, что у частей данных: после пересчёта браузер не возьмёт старый файл из кэша.
-    script.src = `data/races/${encodeURIComponent(key)}.js${version ? `?v=${encodeURIComponent(version)}` : ""}`;
-    const finish = (ok) => {
-      const callbacks = loading.get(key) || [];
-      loading.delete(key);
-      if (!ok || !(window.F1_RACES && window.F1_RACES[key])) failed.add(key);
-      for (const callback of callbacks) callback(ok && Boolean(window.F1_RACES && window.F1_RACES[key]));
-    };
-    script.addEventListener("load", () => finish(true));
-    script.addEventListener("error", () => finish(false));
-    document.head.append(script);
-  }
-
   F1.race = Object.assign(F1.race || {}, {
-    loading, failed, charts, live, MEDALS, CATEGORY, GAP_CLIP_S, RACE_GROUPS, GROUP_LABEL, SPECTACLE_PARTS,
-    WF_PARTS, family, cause, placeText, pointsText, pointsSigned, finite, teamName, releaseCharts, dropChart,
-    seriesPalette, nameWithStripe, backLink, medalChip, raceRow, photoNote, loadSeason, routes, setRoutes,
+    charts, live, MEDALS, CATEGORY, GAP_CLIP_S, RACE_GROUPS, GROUP_LABEL, SPECTACLE_PARTS, WF_PARTS, family,
+    cause, columns, placeText, pointsText, pointsSigned, finite, teamName, releaseCharts, dropChart,
+    seriesPalette, nameWithStripe, backLink, medalChip, podiumPhoto, raceRow, photoNote, routes, setRoutes,
   });
 })(window.F1 = window.F1 || {});

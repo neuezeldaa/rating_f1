@@ -74,6 +74,38 @@
     if (!en) return L(`${round}-й этап`, `round ${round}`);
     return EN ? en.replace(/ Grand Prix/, " GP") : GP_RU[en] || en.replace(/ Grand Prix$/, "");
   }
+  // Коды этапов, как в телетрансляции: короткая подпись клетки в полосе сезона и на графиках.
+  const GP_CODE = {
+    "70th Anniversary Grand Prix": "70A", "Abu Dhabi Grand Prix": "ABU", "Argentine Grand Prix": "ARG",
+    "Australian Grand Prix": "AUS", "Austrian Grand Prix": "AUT", "Azerbaijan Grand Prix": "AZE",
+    "Bahrain Grand Prix": "BHR", "Bahrain Grand Prix in Malaysia": "MAL", "Barcelona Grand Prix": "BCN",
+    "Belgian Grand Prix": "BEL", "Brazilian Grand Prix": "BRA", "British Grand Prix": "GBR",
+    "Canadian Grand Prix": "CAN", "Chinese Grand Prix": "CHN", "Dutch Grand Prix": "NED",
+    "Eifel Grand Prix": "EIF", "Emilia Romagna Grand Prix": "EMI", "European Grand Prix": "EUR",
+    "French Grand Prix": "FRA", "German Grand Prix": "GER", "Hungarian Grand Prix": "HUN",
+    "Indian Grand Prix": "IND", "Italian Grand Prix": "ITA", "Japanese Grand Prix": "JPN",
+    "Korean Grand Prix": "KOR", "Las Vegas Grand Prix": "LVG", "Luxembourg Grand Prix": "LUX",
+    "Malaysian Grand Prix": "MAS", "Mexican Grand Prix": "MEX", "Mexico City Grand Prix": "MEX",
+    "Miami Grand Prix": "MIA", "Monaco Grand Prix": "MON", "Portuguese Grand Prix": "POR",
+    "Qatar Grand Prix": "QAT", "Russian Grand Prix": "RUS", "Sakhir Grand Prix": "SKH",
+    "San Marino Grand Prix": "SMR", "Saudi Arabian Grand Prix": "SAU", "Singapore Grand Prix": "SGP",
+    "Spanish Grand Prix": "ESP", "Styrian Grand Prix": "STY", "São Paulo Grand Prix": "SAO",
+    "Turkish Grand Prix": "TUR", "Tuscan Grand Prix": "TUS", "United States Grand Prix": "USA",
+  };
+  // Короткая подпись этапа: «Этап 20» / «R20» (моноширинная «Э20» читается как «320»).
+  const roundTag = (round) => L(`Этап ${round}`, `R${round}`);
+  const gpCode = (season, round) => {
+    const en = ((meta.race_names || {})[season] || {})[round];
+    return GP_CODE[en] || `R${round}`;
+  };
+  // Код пилота из трёх букв: из данных, а без него — начало фамилии.
+  const codeOf = (id) => {
+    const d = drivers[id];
+    return (d && d.code) || String((d && (d.family || d.name)) || id).slice(0, 3).toUpperCase();
+  };
+  const dateShort = (iso) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short" }).replace(".", "");
+
   // Причина схода: в данных — по-английски (F1DB), на русской версии — перевод.
   const cause = (detail, fallback) => (EN ? String(detail || fallback).toLowerCase()
     : CAUSE_RU[detail] || String(detail || fallback).toLowerCase());
@@ -125,6 +157,12 @@
     shadow: "#8a8a8a", osella: "#7fa8d9", fittipaldi: "#e6c100", leyton_house: "#63c7c1",
   };
   const teamColor = (team) => (team && TEAM_COLORS[String(team).replace(/-/g, "_")]) || null;
+
+  // Полупрозрачный тон цвета команды: подложки плиток и блоков; без цвета — нейтральный.
+  const tint = (color, alpha) => {
+    const n = /^#[0-9a-f]{6}$/i.test(color || "") ? parseInt(color.slice(1), 16) : null;
+    return n == null ? `rgba(255,255,255,${alpha / 3})` : `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+  };
 
   const cssVar = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -181,7 +219,8 @@
 
   F1.core = Object.assign(F1.core || {}, {
     num, signed, pct, int, dateRu, esc, name, COUNTRIES, country, GP_RU, CAUSE_RU, FIA_FROM,
-    gpName, cause, ord, fmtFeature, plural, TEAM_COLORS, teamColor, cssVar, FONT, palette, ramp,
+    gpName, gpCode, roundTag, codeOf, dateShort, cause, ord, fmtFeature, plural, TEAM_COLORS, teamColor, tint, cssVar,
+    FONT, palette, ramp,
     CIRCUIT_RU, TRACK_RU, circuitName,
   });
 })(window.F1 = window.F1 || {});

@@ -2,7 +2,8 @@
 import re
 
 _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
-_CALL = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(")
+# Точка перед именем — обращение к свойству, но «...имя(» — расширение: вызов обычной функции.
+_CALL = re.compile(r"(?<![\w$])(?:(?<!\.)|(?<=\.\.\.))([A-Za-z_$][\w$]*)\s*\(")
 _PROP = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.")
 _DECL = re.compile(r"\b(?:const|let|var)\s+")
 _FUNC = re.compile(r"\bfunction\b\s*\*?\s*([A-Za-z_$][\w$]*)")

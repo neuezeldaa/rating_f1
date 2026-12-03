@@ -159,8 +159,8 @@
   // график по ходу сезона. Переключатель меняет пилотов на команды и обратно.
   function oddsImpactCard(key, data, race) {
     const C = columns(data);
-    const card = el("section", "race-card race-odds");
-    card.append(el("h3", null, L("Шансы на титул", "Title chances")));
+    const card = el("section", "card race-odds");
+    card.append(el("h2", null, L("Шансы на титул", "Title chances")));
     const tabs = el("div", "seg race-odds-tabs");
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", L("Пилоты или команды", "Drivers or teams"));

@@ -53,7 +53,7 @@
     const analysis = (meta && meta.race_analysis) || {};
     const scores = analysis.scores || {};
     const backtest = analysis.backtest || {};
-    const card = el("section", "race-card race-method");
+    const card = el("section", "card race-method");
     const details = el("details", "race-method-details");
     details.append(el("summary", "race-method-summary", L("Как считается", "How it is calculated")));
     const body = el("div", "race-method-body");
@@ -91,7 +91,7 @@
     if (checks.length) rating.push(methodText(L("Проверки: ", "Checks: ") + checks.join("; ") + "."));
     body.append(methodSection(L("Оценка за гонку", "Race rating"), rating));
 
-    // 2. Ожидание места: та же модель, что рисует карточку «Ожидание и факт», и её проверка.
+    // 2. Ожидание места: та же модель, что рисует шкалу в итогах гонки, и её проверка.
     const exp = analysis.expectation || {};
     const err = exp.error || {};
     const years = Array.isArray(exp.seasons) && exp.seasons.length === 2
@@ -113,14 +113,14 @@
       `${num(model.car_rank, 2)}·car place + ${num(model.grid, 2)}·grid.`) : null;
     body.append(methodSection(L("Ожидание места", "Finishing expectation"), [
       methodText(L(
-        "Ожидание на карточке «Ожидание и факт» — линейная модель по финишировавшим гонкам соседних " +
+        "Ожидание (кольцо на шкале в итогах гонки) — линейная модель по финишировавшим гонкам соседних " +
         "сезонов (±2 года, сам сезон в обучение не входит): место машины по уровню (темп этого и " +
         "соседних этапов с поправкой на пилотов) среди всех машин этапа, 1 — самая быстрая, напарники " +
         "делят одно место; и место на старте (старт с пит-лейна — последнее). У машины без данных " +
         "о темпе ожидания нет. " +
         `Проверка на сезонах ${years || "1996–2026"}${finite(exp.rows) ? ` (${int(exp.rows)} строк)` : ""}: ` +
         `${parts.join(", ")}.`,
-        "The expectation on the “Expectation and result” card is a linear model over finishers in " +
+        "The expectation (the ring on the results scale) is a linear model over finishers in " +
         "neighbouring seasons (±2 years, the season itself is not used for training): the car's place " +
         "by level (pace of this and neighbouring rounds adjusted for the drivers) among all cars of the " +
         "round, 1 is the fastest and teammates share a place; and the grid slot (a pit-lane start counts " +

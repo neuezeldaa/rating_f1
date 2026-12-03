@@ -2,9 +2,9 @@
 (function (F1) {
   "use strict";
 
-  const { $, L, name, start, sectionHref } = F1.core;
+  const { $, L, start, sectionHref } = F1.core;
   const { state, gNodes } = F1.engine;
-  const { graphState, initGraph, syncGraph, showPath, setPick } = F1.graph;
+  const { graphState, initGraph, resizeGraph, syncGraph, showPath, setPick } = F1.graph;
 
   // Часть адреса после # — id пилота; декодирование не должно ронять страницу на битом «%».
   function decodeId(part) {
@@ -25,8 +25,8 @@
     const link = $("#graph-card-link");
     const id = graphState.from;
     if (!link || !id || !gNodes.has(id)) return;
-    link.href = sectionHref("rating", `#all/${id}`);
-    link.textContent = L(`Карточка пилота ${name(id)} →`, `Driver card: ${name(id)} →`);
+    link.href = sectionHref("driver", `#all/${id}`);
+    link.textContent = L("Полная карточка →", "Full card →");
   }
 
   // Адрес пишется без нового шага истории: «Назад» возвращает на прошлую страницу, а не по графу.
@@ -72,6 +72,7 @@
         writeHash();
       });
       window.addEventListener("hashchange", applyHash);
+      window.addEventListener("resize", resizeGraph);
     },
   });
 })(window.F1 = window.F1 || {});

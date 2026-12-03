@@ -39,12 +39,12 @@
   // Номер показа: ответ прошлой догрузки сезона не должен перерисовать новую гонку.
   let generation = 0;
 
-  // Рейтинг гонок сезона: список сезонов, выбор сезона и карточка строк.
+  // Гонки сезона: заголовок со списком сезонов, столбики зрелищности и строки.
   function showTiles(key) {
     generation += 1;
     state.scope = key;
     state.race = null;
-    const row = $("#races-season-row");
+    const row = $("#races-head");
     const view = $("#race-view");
     if (row) row.hidden = false;
     if (view) view.hidden = true;
@@ -62,7 +62,7 @@
     if (route.driver) state.driver = route.driver;
     const race = { season: route.season, round: route.round, driver: route.driver };
     state.race = race;
-    const row = $("#races-season-row");
+    const row = $("#races-head");
     const card = $("#races-card");
     const view = $("#race-view");
     if (row) row.hidden = true;

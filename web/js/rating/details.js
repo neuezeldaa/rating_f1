@@ -1,16 +1,13 @@
-/* Блоки «Подробнее» в карточке: признаки, карьера, аккуратность, дождь, биография, фото и ссылка. */
-// Фото и внешняя ссылка — в core/blocks.js: их же берёт короткая карточка главной.
+/* Подробности о пилоте: признаки, карьера, аккуратность, дождь, биография, история сезонов и ссылка.
+ * Фото и внешняя ссылка — в core/blocks.js: их же берёт короткая карточка главной. */
 (function (F1) {
   "use strict";
 
   const {
-    EN, FEATURES, FIA_FROM, L, PERIOD, SEASON_KEYS, TRACK_RU, cause, drivers, el, fmtFeature, gpName, int,
-    meta, meter, monoHead, num, ord, plural, scopes, signed,
+    EN, FEATURES, FIA_FROM, L, PERIOD, SEASON_KEYS, TRACK_RU, cause, drivers, el, extLink, fmtFeature, gpName, int,
+    meta, meter, monoHead, name, num, ord, pct, plural, scopes, signed,
   } = F1.core;
-  // Своё из core: наружу рейтинг отдаёт их же именами, как раньше.
-  const { extLink, MEDIA, FILE_PAGE, photoBlock } = F1.core;
   const { state } = F1.engine;
-  const { writeHash } = F1.rating;
 
   function featureValue(f, e) {
     const pair = e.f[f.id];
@@ -32,7 +29,8 @@
         const row = el("div", "feature");
         const score = 50 + 15 * (pair[1] ?? 0);
         row.append(el("span", "fname", f.name), el("span", "fvalue", featureValue(f, e)),
-          meter(score, `${f.name}: ${score > 50 ? L("лучше", "better than") : L("хуже", "worse than")} ${L("среднего", "average")}`));
+          meter(score, `${f.name}: ${score > 50 ? L("лучше", "better than") : L("хуже", "worse than")} ${L("среднего", "average")}`,
+            null, "thin"));
         block.append(row);
       }
       if (g.id === "clean") block.append(incidentsNote(e));
@@ -203,13 +201,13 @@
     return wrap;
   }
 
-  // Ссылка на карточку: охват, пилот и сравнение уже в адресе (writeHash), остаётся скопировать.
-  function shareButton() {
+  // Ссылка на карточку: охват, пилот и сравнение уже в адресе (его пишет write), остаётся скопировать.
+  function shareButton(write) {
     const label = L("Скопировать ссылку", "Copy link");
     const button = el("button", "link-btn", label);
     button.type = "button";
     button.addEventListener("click", async () => {
-      writeHash();
+      write();
       let ok = false;
       try {
         await navigator.clipboard.writeText(location.href);
@@ -238,8 +236,70 @@
     return ok;
   }
 
+  function historyTable(history) {
+    const wrap = el("div", "table-wrap");
+    const table = el("table", "mini");
+    const head = el("tr");
+    for (const [title, cls] of [[L("Сезон", "Season"), ""], [L("Место", "Place"), "num"], [L("Рейтинг", "Rating"), "num"],
+      [L("ЧМ", "WDC"), "num"], [L("Победы", "Wins"), "num"], [L("Подиумы", "Podiums"), "num"]]) {
+      const th = el("th", cls, title);
+      th.scope = "col";
+      head.append(th);
+    }
+    const thead = el("thead");
+    thead.append(head);
+    const tbody = el("tbody");
+    for (const { season, e } of history.slice().reverse()) {
+      const tr = el("tr");
+      const first = el("td", null, String(season));
+      first.append(el("span", "sub", e.teams.join(" → ")));
+      const place = el("td", "num", e.rankNow ?? "—");
+      if (e.rankBand && e.rankBand[0] !== e.rankBand[1]) place.append(el("span", "sub", `${e.rankBand[0]}–${e.rankBand[1]}`));
+      const rating = el("td", "num", int(e.score));
+      if (e.band) rating.append(el("span", "sub", `${int(e.band[0])}–${int(e.band[1])}`));
+      tr.append(first, place, rating,
+        el("td", "num", e.standing ? `${e.standing}${e.champion ? " ★" : ""}` : "—"),
+        el("td", "num", int(e.stats.wins)), el("td", "num", int(e.stats.podiums)));
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+    return wrap;
+  }
+
+  function teammateBlock({ season, e }) {
+    const tm = e.tm;
+    const block = el("div", "block");
+    block.append(monoHead(L(`Против напарника, ${season}`, `Vs teammate, ${season}`)));
+    const mates = (e.teammates || []).map(name).join(", ") || "—";
+    const band = `${Math.round(100 * tm.strength[1])}–${Math.round(100 * tm.strength[2])}%`;
+    const lines = [
+      L(`Напарники: ${mates}.`, `Teammates: ${mates}.`),
+      L(`Шанс обыграть среднего пилота в такой же машине (квала, темп и финиш вместе): ${pct(tm.strength[0])} ` +
+        `(интервал ${band}).`,
+        `Chance to beat an average driver in the same car (qualifying, pace and finish together): ${pct(tm.strength[0])} ` +
+        `(interval ${band}).`),
+      L(`Квала относительно среднего пилота в такой же машине: ${signed(tm.quali_s[0], 2)} с на 90-секундном круге.`,
+        `Qualifying vs an average driver in the same car: ${signed(tm.quali_s[0], 2)} s on a 90-second lap.`),
+    ];
+    if (tm.pace_s) {
+      lines.push(L(`Темп в гонке относительно среднего пилота в такой же машине: ${signed(tm.pace_s[0], 2)} с на круге.`,
+        `Race pace vs an average driver in the same car: ${signed(tm.pace_s[0], 2)} s per lap.`));
+    }
+    if (tm.h2h_quali) {
+      const score = `${tm.h2h_quali[0]}:${tm.h2h_quali[1] - tm.h2h_quali[0]}`;
+      lines.push(L(`Квалификации с напарником: ${score}.`, `Qualifying vs teammate: ${score}.`));
+    }
+    if (tm.h2h_race) {
+      const score = `${tm.h2h_race[0]}:${tm.h2h_race[1] - tm.h2h_race[0]}`;
+      lines.push(L(`Гонки с напарником (кто выше на финише): ${score}.`, `Races vs teammate (who finished ahead): ${score}.`));
+    }
+    for (const line of lines) block.append(el("p", "hint", line));
+    return block;
+  }
+
   F1.rating = Object.assign(F1.rating || {}, {
-    featureValue, featureList, careerNote, incidentsNote, conditionsBlock, WIKI, bioBlock, extLink, MEDIA,
-    FILE_PAGE, photoBlock, shareButton, copyFallback,
+    featureValue, featureList, careerNote, incidentsNote, conditionsBlock, WIKI, bioBlock, shareButton,
+    copyFallback, historyTable, teammateBlock,
   });
 })(window.F1 = window.F1 || {});

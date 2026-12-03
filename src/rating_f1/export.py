@@ -267,6 +267,32 @@ def _index_entry(rnd: int, finished: pd.DataFrame, spectacle, significance, meda
             _podium(finished), date_text]
 
 
+def season_calendar(races: pd.DataFrame, race_info: pd.DataFrame) -> dict[str, list]:
+    """Календарь последнего сезона: [этап, дата, трасса F1DB] — и прошедшие этапы, и будущие.
+
+    Странице нужны дата и трасса ближайшей гонки: они известны до этапа, а указатель гонок знает
+    только завершённые. Трасса — тот же идентификатор F1DB, что в файлах гонок, чтобы название
+    на двух языках бралось одинаково; нет его — идентификатор Jolpica.
+    """
+    if races.empty:
+        return {}
+    season = int(races["season"].max())
+    frame = races[races["season"] == season].sort_values("round")
+    ids = race_info.drop_duplicates(["season", "round"]).set_index(["season", "round"])["circuit"]
+    return {str(season): [[int(r["round"]), str(r["date"])[:10],
+                           ids.get((season, int(r["round"])), r["circuit_id"])]
+                          for r in frame.to_dict("records")]}
+
+
+def winner_teams(results: pd.DataFrame) -> dict[str, dict[str, str]]:
+    """Команда победителя каждой гонки: сезон → этап → команда (цвет столбика в «Гонках сезона»)."""
+    wins = results[(results["session"] == "R") & (results["position"] == 1)]
+    out: dict[str, dict[str, str]] = {}
+    for rec in wins.drop_duplicates(["season", "round"]).to_dict("records"):
+        out.setdefault(str(int(rec["season"])), {})[str(int(rec["round"]))] = rec["constructor_id"]
+    return out
+
+
 def _win_meta(check: dict | None) -> dict | None:
     """Проверка шансов на победу для страницы: без таблицы калибровки — списком строк."""
     if check is None:
@@ -565,6 +591,8 @@ def export_web(tables, scopes: dict, teammate: pd.DataFrame, raw: pd.DataFrame, 
                          for s, g in races.groupby("season")},
         "race_names": {str(int(s)): {str(int(r)): n for r, n in zip(g["round"], g["race_name"])}
                        for s, g in races.groupby("season")},
+        "calendar": season_calendar(races, tables["race_info"]),
+        "winner_teams": winner_teams(tables["results"]),
         "groups": [{"id": g.id, "name": g.name, "about": g.about} for g in GROUPS],
         "features": [{"id": f.id, "group": f.group, "name": f.name, "unit": f.unit, "better": f.better}
                      for f in FEATURES],

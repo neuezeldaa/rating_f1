@@ -7,12 +7,9 @@
   <title data-en="F1 Driver Rating">Рейтинг пилотов F1</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/base.css">
-  <link rel="stylesheet" href="css/rating.css">
-  <link rel="stylesheet" href="css/sections.css">
-  <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/race.css">
+  <link rel="stylesheet" href="css/races.css">
   <link rel="stylesheet" href="css/home.css">
   <!-- Старые ссылки одностраничного сайта переадресуются; адрес без якоря — уже главная -->
   <script src="js/core/legacy.js"></script>
@@ -20,48 +17,64 @@
 </head>
 <body>
   <div class="page">
-    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на телефоне — меню) -->
+    <!-- Шапку собирает js/core/nav.js: название сайта, разделы, язык (на узком экране — меню) -->
     <header class="top" id="top"></header>
 
     <main class="page-main home-main">
-      <!-- Заголовок сезона и строка о том, докуда дошли данные (js/home/last.js) -->
-      <h1 id="home-title" data-en="Season">Сезон</h1>
-      <p class="home-sub" id="home-sub"></p>
+      <!-- Заголовок сезона, ближайшая гонка и полоса этапов (js/home/season.js) -->
+      <section class="home-season" aria-labelledby="home-title">
+        <div class="page-head">
+          <div class="page-head-text">
+            <span class="eyebrow" id="home-sub"></span>
+            <h1 id="home-title" data-en="Season">Сезон</h1>
+          </div>
+          <div class="home-next" id="home-next" hidden></div>
+        </div>
+        <div class="home-strip" id="home-strip"></div>
+        <div class="home-strip-foot" id="home-strip-foot"></div>
+      </section>
 
-      <!-- Последний Гран-при: название, дата, победитель, медали и зрелищность -->
-      <section class="home-last" id="home-last" aria-labelledby="home-last-title"></section>
+      <!-- Последний Гран-при: подиум, зрелищность и влияние на рейтинг (js/home/season.js) -->
+      <section class="home-hero" id="home-last" aria-labelledby="home-last-title"></section>
 
       <div class="home-rank">
-        <!-- Рейтинг сезона: наборы весов, 15 строк и ссылка на все сезоны -->
+        <!-- Рейтинг сезона: наборы весов, 15 строк и ссылка на все сезоны (js/home/board.js) -->
         <section class="home-board" aria-labelledby="home-board-title">
-          <div class="home-board-head">
-            <h2 id="home-board-title" data-en="Season rating">Рейтинг сезона</h2>
+          <div class="sec-head">
+            <div class="sec-head-text">
+              <span class="eyebrow" id="home-board-eyebrow"></span>
+              <h2 class="sec-title" id="home-board-title" data-en="Season rating">Рейтинг сезона</h2>
+            </div>
+            <div class="seg" id="home-presets" role="group" aria-label="Готовые наборы весов" data-en-aria="Weight presets"></div>
           </div>
-          <div class="home-presets" id="home-presets" role="group" aria-label="Готовые наборы весов" data-en-aria="Weight presets"></div>
           <div class="home-table" id="home-table" role="table" aria-labelledby="home-board-title"></div>
           <div class="home-board-foot">
-            <button type="button" class="more-btn" id="home-show-all" hidden></button>
+            <div class="home-board-more">
+              <button type="button" class="more-btn" id="home-show-all" hidden></button>
+              <span class="home-board-note" data-en="Bar — score · light band — likely range · tick — average driver (50)">Полоса — балл · светлая полоса — вилка · засечка — средний пилот (50)</span>
+            </div>
             <a class="link-btn" id="home-rating-all" href="rating.html#all"></a>
           </div>
         </section>
-        <!-- Короткая карточка выбранного пилота: на широком экране справа от таблицы -->
+        <!-- Карточка выбранного пилота: на широком экране справа от таблицы -->
         <aside class="home-driver" id="home-driver" aria-live="polite" aria-label="Выбранный пилот" data-en-aria="Selected driver"></aside>
       </div>
 
-      <!-- Шесть последних гонок сезона строками (js/home/last.js) -->
-      <section class="home-races-card" id="home-races-card" aria-labelledby="home-races-title">
+      <!-- Шесть последних гонок сезона карточками (js/home/races.js) -->
+      <section class="home-races-card ruled" id="home-races-card" aria-labelledby="home-races-title">
         <div class="sec-head">
-          <h2 id="home-races-title" data-en="Latest races">Последние гонки</h2>
+          <div class="sec-head-text">
+            <span class="eyebrow" id="home-races-eyebrow"></span>
+            <h2 class="sec-title" id="home-races-title" data-en="Latest races">Последние гонки</h2>
+          </div>
           <a class="link-btn" id="home-races-all" href="race.html" data-en="All races of the season →">Все гонки сезона →</a>
         </div>
-        <div class="races-list" id="home-races"></div>
+        <div class="home-races" id="home-races"></div>
       </section>
 
       <!-- Карточки-ссылки на все разделы сайта (js/home/sections.js) -->
-      <section class="home-sections-card" aria-labelledby="home-sections-title">
-        <div class="sec-head">
-          <h2 id="home-sections-title" data-en="Sections">Разделы</h2>
-        </div>
+      <section class="home-sections-card ruled" aria-labelledby="home-sections-title">
+        <h2 class="sec-title" id="home-sections-title" data-en="Explore">Разделы</h2>
         <div class="home-sections" id="home-sections"></div>
       </section>
     </main>
@@ -82,10 +95,12 @@
   <script src="js/engine/weights.js"></script>
   <script src="js/engine/scope.js"></script>
   <script src="js/engine/f15.js"></script>
+  <script src="js/engine/races.js"></script>
   <script src="js/race/common.js"></script>
   <script src="js/home/common.js"></script>
-  <script src="js/home/last.js"></script>
+  <script src="js/home/season.js"></script>
   <script src="js/home/board.js"></script>
+  <script src="js/home/races.js"></script>
   <script src="js/home/sections.js"></script>
   <script src="js/home/page.js"></script>
 </body>
